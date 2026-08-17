@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>spirál — logószerkesztő</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="cv"></canvas>
+</div>
+
+<header id="topbar">
+  <button class="icon-btn" id="btnUndo" title="visszavonás" aria-label="visszavonás">
+    <svg viewBox="0 0 24 24"><path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/></svg>
+  </button>
+  <div id="title">spirál</div>
+  <button class="icon-btn" id="btnShuffle" title="véletlen minta" aria-label="véletlen minta">
+    <svg viewBox="0 0 24 24"><path d="M17 4h4v4"/><path d="M3 20 21 4"/><path d="M17 20h4v-4"/><path d="m3 4 6 6"/><path d="m15 16 6 4"/></svg>
+  </button>
+  <button class="icon-btn" id="btnExport" title="exportálás" aria-label="exportálás">
+    <svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+  </button>
+</header>
+
+<section id="sheet" data-state="peek" aria-label="paraméterek">
+  <div id="grabber" role="button" aria-label="panel nyitása és zárása"></div>
+  <div id="sheetBody">
+
+    <div id="browse">
+      <div id="chips"></div>
+      <div id="grid">
+        <div class="section-title">minták</div>
+        <div id="presets"></div>
+        <div class="section-title">paraméterek</div>
+        <div class="grid-cats" id="gridCats"></div>
+        <div class="row-actions">
+          <button class="btn" id="btnReset">alaphelyzet</button>
+          <button class="btn primary" id="btnExport2">exportálás</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="editor" hidden>
+      <div class="ed-head">
+        <button class="ed-btn cancel" id="edCancel" aria-label="mégse">
+          <svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg>
+        </button>
+        <span id="edTitle"></span>
+        <button class="ed-btn ok" id="edOk" aria-label="kész">
+          <svg viewBox="0 0 24 24"><path d="m5 13 4.5 4.5L19 7"/></svg>
+        </button>
+      </div>
+      <div id="edBody"></div>
+    </div>
+
+  </div>
+</section>
+
+<div class="modal" id="exportModal">
+  <div class="veil" data-close></div>
+  <div class="card">
+    <div id="grabber2" style="height:26px;display:grid;place-items:center">
+      <i style="width:38px;height:4px;border-radius:999px;background:rgba(255,255,255,.22);display:block"></i>
+    </div>
+    <h2>exportálás</h2>
+    <div class="opt-line">
+      <span>méret</span>
+      <div class="segs" id="expSize">
+        <button class="seg" data-v="512">512</button>
+        <button class="seg" data-v="1024">1024</button>
+        <button class="seg" data-v="2048">2048</button>
+      </div>
+    </div>
+    <div class="opt-line">
+      <span>háttér</span>
+      <div class="segs" id="expBg">
+        <button class="seg" data-v="0">színes</button>
+        <button class="seg" data-v="1">átlátszó</button>
+      </div>
+    </div>
+    <div class="row-actions" style="margin-top:18px">
+      <button class="btn primary" id="expSvg">svg</button>
+      <button class="btn primary" id="expPdf">pdf</button>
+      <button class="btn" id="expPng">png</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/geometry.js"></script>
+<script src="js/params.js"></script>
+<script src="js/render.js"></script>
+<script src="js/exporters.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

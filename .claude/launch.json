@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "spiral",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/devserver.mjs", "5173"],
+      "port": 5173
+    }
+  ]
+}

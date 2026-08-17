@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>spirál — logószerkesztő</title>
+
+<style>
+/* app.css — mobile-first logo builder */
+
+:root {
+  --ink: #f2f2f0;
+  --ink-dim: #8e8e8c;
+  --panel: #111112;
+  --panel-2: #1b1b1d;
+  --panel-3: #262629;
+  --line: rgba(255, 255, 255, .10);
+  --accent: #e8e8e6;
+  --r: 18px;
+  --sheet-peek: 196px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --ease: cubic-bezier(.32, .72, 0, 1);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: #000;
+  color: var(--ink);
+  font: 400 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* ------------------------------------------------------------------ stage */
+#stage {
+  position: fixed;
+  inset: 0;
+  bottom: 0;
+  display: block;
+}
+
+#cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ----------------------------------------------------------------- topbar */
+#topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(var(--safe-t) + 10px) 14px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+#topbar > * { pointer-events: auto; }
+
+#title {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-transform: lowercase;
+  color: var(--ui-dim, rgba(242, 242, 240, .55));
+  transition: color .2s;
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ui-btn-bg, rgba(255, 255, 255, .10));
+  color: var(--ui-btn-fg, #f2f2f0);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  cursor: pointer;
+  transition: background .18s, color .18s, transform .12s;
+  flex: 0 0 auto;
+}
+.icon-btn:active { transform: scale(.9); }
+.icon-btn[disabled] { opacity: .3; }
+.icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* light artboard -> sotet ikonok */
+body[data-ui="light"] {
+  --ui-btn-bg: rgba(0, 0, 0, .07);
+  --ui-btn-fg: #17171a;
+  --ui-dim: rgba(0, 0, 0, .45);
+}
+
+/* ------------------------------------------------------------------ sheet */
+#sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(17, 17, 18, .92);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  transition: height .4s var(--ease);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, .55);
+  will-change: height;
+}
+
+#sheet[data-state="peek"]   { height: calc(var(--sheet-peek) + var(--safe-b)); }
+#sheet[data-state="open"]    { height: calc(76dvh + var(--safe-b)); }
+#sheet[data-state="editor"]  { height: calc(var(--editor-h, 320px) + var(--safe-b)); }
+#sheet.dragging { transition: none; }
+
+#grabber {
+  height: 26px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+#grabber::after {
+  content: "";
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .22);
+}
+
+#sheetBody {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: var(--safe-b);
+}
+
+/* ------------------------------------------------------------ browse view */
+#browse { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+#chips {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 2px 16px 18px;
+  scrollbar-width: none;
+}
+#chips::-webkit-scrollbar { display: none; }
+
+.tile {
+  flex: 0 0 auto;
+  width: 106px;
+  scroll-snap-align: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.tile-label {
+  font-size: 12.5px;
+  letter-spacing: .02em;
+  color: var(--ink-dim);
+  margin-bottom: 9px;
+  text-transform: lowercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-box {
+  height: 92px;
+  border-radius: var(--r);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: transform .12s, background .18s;
+  position: relative;
+}
+.tile:active .tile-box { transform: scale(.955); }
+
+.tile-val {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  color: var(--ink);
+}
+.tile-sub {
+  position: absolute;
+  bottom: 8px;
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  color: var(--ink-dim);
+  text-transform: lowercase;
+}
+.tile-box svg { display: block; }
+
+.swatch-pair { display: flex; gap: 8px; }
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .22);
+}
+
+/* rács a kinyitott lapon */
+#grid {
+  padding: 8px 16px 28px;
+  display: none;
+}
+#sheet[data-state="open"] #grid { display: block; }
+#sheet[data-state="open"] #chips { display: none; }
+
+.section-title {
+  font-size: 11px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  margin: 4px 0 12px;
+}
+
+.grid-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.grid-cats .tile { width: auto; }
+.grid-cats .tile-box { height: 78px; }
+
+#presets {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 22px;
+  scrollbar-width: none;
+}
+#presets::-webkit-scrollbar { display: none; }
+
+.preset {
+  flex: 0 0 auto;
+  width: 84px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+  padding: 8px 6px 7px;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  text-transform: lowercase;
+  transition: transform .12s, border-color .18s;
+}
+.preset:active { transform: scale(.95); }
+.preset canvas { width: 68px; height: 68px; border-radius: 9px; display: block; margin: 0 auto 6px; }
+
+.row-actions { display: flex; gap: 10px; padding-bottom: 10px; }
+.btn {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 14px 10px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  text-transform: lowercase;
+  transition: transform .12s, background .18s;
+}
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); color: #111; border-color: transparent; font-weight: 500; }
+
+/* ------------------------------------------------------------ editor view */
+#editor { height: 100%; display: flex; flex-direction: column; }
+
+.ed-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 16px 16px;
+  flex: 0 0 auto;
+}
+.ed-head span {
+  flex: 1;
+  text-align: center;
+  font-size: 15px;
+  letter-spacing: .01em;
+  text-transform: lowercase;
+}
+.ed-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform .12s;
+  font-size: 19px;
+}
+.ed-btn:active { transform: scale(.9); }
+.ed-btn.cancel { background: #e9e9e7; color: #111; }
+.ed-btn.ok { background: #3a3a3d; color: #f2f2f0; }
+.ed-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#edBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 22px;
+}
+
+/* -------------------------------------------------------------- controls */
+.ctl { padding: 0 18px 22px; }
+
+.ctl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ctl-name { font-size: 13px; color: var(--ink-dim); text-transform: lowercase; }
+.ctl-value { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ctl-hint { font-size: 11.5px; color: var(--ink-dim); margin-top: 9px; line-height: 1.4; }
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  background: transparent;
+  margin: 0;
+  display: block;
+  touch-action: pan-y;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel-3);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -10px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .5);
+}
+input[type="range"]::-moz-range-track { height: 10px; border-radius: 999px; background: var(--panel-3); }
+input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 999px; background: var(--accent); }
+
+/* szegmentalt valaszto */
+.segs { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg {
+  flex: 1 1 auto;
+  min-width: 74px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-transform: lowercase;
+  transition: background .16s, color .16s;
+}
+.seg[aria-pressed="true"] { background: var(--accent); color: #111; border-color: transparent; }
+
+/* alakzat-karuszel */
+.carousel {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 6px 0 14px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.carousel::-webkit-scrollbar { display: none; }
+
+.car-item {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 128px;
+  scroll-snap-align: center;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.car-item .glyph {
+  width: 92px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  transform: scale(.5);
+  opacity: .34;
+  transition: transform .22s var(--ease), opacity .22s;
+}
+.car-item[aria-selected="true"] .glyph { transform: scale(1); opacity: 1; }
+.car-item .cap {
+  font-size: 11px;
+  color: var(--ink-dim);
+  text-transform: lowercase;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity .2s;
+}
+.car-item[aria-selected="true"] .cap { opacity: 1; }
+
+.car-rail {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  margin: 2px 18px 0;
+  overflow: hidden;
+}
+.car-rail i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .2s, transform .2s; }
+
+/* szinvalaszto */
+.color-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.color-dot {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .25);
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.color-dot input { position: absolute; inset: -20%; width: 140%; height: 140%; border: 0; padding: 0; opacity: 0; cursor: pointer; }
+.color-meta { flex: 1; min-width: 0; }
+.color-meta b { display: block; font-weight: 500; font-size: 14px; text-transform: lowercase; }
+.color-meta small { color: var(--ink-dim); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+.palettes { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 2px; scrollbar-width: none; }
+.palettes::-webkit-scrollbar { display: none; }
+.pal {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+}
+.pal i { flex: 1; }
+.pal i:last-child { flex: .62; }
+
+/* seed */
+.seed-row { display: flex; gap: 12px; align-items: center; }
+.seed-val {
+  flex: 1;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ modal sheet */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+}
+.modal[open] { display: block; }
+.modal .veil { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
+.modal .card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--panel);
+  border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--line);
+  padding: 10px 18px calc(22px + var(--safe-b));
+  animation: rise .34s var(--ease);
+}
+@keyframes rise { from { transform: translateY(100%); } }
+.modal .card h2 { font-size: 15px; font-weight: 500; text-transform: lowercase; margin: 12px 0 16px; text-align: center; }
+
+.opt-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  text-transform: lowercase;
+}
+.opt-line .segs { flex: 0 0 auto; }
+.opt-line .seg { min-width: 56px; padding: 9px 10px; font-size: 12.5px; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sheet-peek) + 26px + var(--safe-b));
+  transform: translate(-50%, 14px);
+  background: rgba(30, 30, 32, .96);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 11px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  z-index: 80;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s, transform .22s;
+  max-width: 84vw;
+  text-align: center;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (min-height: 760px) {
+  :root { --sheet-peek: 210px; }
+}
+
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="cv"></canvas>
+</div>
+
+<header id="topbar">
+  <button class="icon-btn" id="btnUndo" title="visszavonás" aria-label="visszavonás">
+    <svg viewBox="0 0 24 24"><path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/></svg>
+  </button>
+  <div id="title">spirál</div>
+  <button class="icon-btn" id="btnShuffle" title="véletlen minta" aria-label="véletlen minta">
+    <svg viewBox="0 0 24 24"><path d="M17 4h4v4"/><path d="M3 20 21 4"/><path d="M17 20h4v-4"/><path d="m3 4 6 6"/><path d="m15 16 6 4"/></svg>
+  </button>
+  <button class="icon-btn" id="btnExport" title="exportálás" aria-label="exportálás">
+    <svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+  </button>
+</header>
+
+<section id="sheet" data-state="peek" aria-label="paraméterek">
+  <div id="grabber" role="button" aria-label="panel nyitása és zárása"></div>
+  <div id="sheetBody">
+
+    <div id="browse">
+      <div id="chips"></div>
+      <div id="grid">
+        <div class="section-title">minták</div>
+        <div id="presets"></div>
+        <div class="section-title">paraméterek</div>
+        <div class="grid-cats" id="gridCats"></div>
+        <div class="row-actions">
+          <button class="btn" id="btnReset">alaphelyzet</button>
+          <button class="btn primary" id="btnExport2">exportálás</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="editor" hidden>
+      <div class="ed-head">
+        <button class="ed-btn cancel" id="edCancel" aria-label="mégse">
+          <svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg>
+        </button>
+        <span id="edTitle"></span>
+        <button class="ed-btn ok" id="edOk" aria-label="kész">
+          <svg viewBox="0 0 24 24"><path d="m5 13 4.5 4.5L19 7"/></svg>
+        </button>
+      </div>
+      <div id="edBody"></div>
+    </div>
+
+  </div>
+</section>
+
+<div class="modal" id="exportModal">
+  <div class="veil" data-close></div>
+  <div class="card">
+    <div id="grabber2" style="height:26px;display:grid;place-items:center">
+      <i style="width:38px;height:4px;border-radius:999px;background:rgba(255,255,255,.22);display:block"></i>
+    </div>
+    <h2>exportálás</h2>
+    <div class="opt-line">
+      <span>méret</span>
+      <div class="segs" id="expSize">
+        <button class="seg" data-v="512">512</button>
+        <button class="seg" data-v="1024">1024</button>
+        <button class="seg" data-v="2048">2048</button>
+      </div>
+    </div>
+    <div class="opt-line">
+      <span>háttér</span>
+      <div class="segs" id="expBg">
+        <button class="seg" data-v="0">színes</button>
+        <button class="seg" data-v="1">átlátszó</button>
+      </div>
+    </div>
+    <div class="row-actions" style="margin-top:18px">
+      <button class="btn primary" id="expSvg">svg</button>
+      <button class="btn primary" id="expPdf">pdf</button>
+      <button class="btn" id="expPng">png</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+/* geometry.js — parametrikus spiral lattice generator.
+   Egyetlen forras minden kimenethez: vilagkoordinatas path-ok,
+   amiket a canvas, az SVG es a PDF renderer egyarant hasznal.
+
+   Artboard: 1000 x 1000, kozeppont (500,500), max sugar 470. */
+(function (global) {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var ART = 1000;
+  var CX = ART / 2;
+  var CY = ART / 2;
+  var RMAX = 470;
+  var GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.507 fok
+
+  /* ------------------------------------------------------------------ *
+   * determinisztikus zaj — ugyanaz a seed mindig ugyanazt a mintat adja
+   * ------------------------------------------------------------------ */
+  function rnd(seed, a, b) {
+    var h = (seed | 0) ^ Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  function srnd(seed, a, b) { return rnd(seed, a, b) * 2 - 1; } // -1..1
+
+  /* ------------------------------------------------------------------ *
+   * lokalis alakzatok — x tengely = sugariranyu, y = erintoiranyu
+   * (w,h) = fel-meretek. Visszateres: path parancsok tombje.
+   * ------------------------------------------------------------------ */
+  var K = 0.5522847498;
+
+  var SHAPES = ['circle', 'square', 'diamond', 'triangle', 'hexagon',
+                'capsule', 'chevron', 'petal', 'ring', 'arc'];
+
+  function shapeLocal(name, w, h) {
+    switch (name) {
+      case 'square':
+        return [['M', -w, -h], ['L', w, -h], ['L', w, h], ['L', -w, h], ['Z']];
+
+      case 'diamond':
+        return [['M', 0, -h], ['L', w, 0], ['L', 0, h], ['L', -w, 0], ['Z']];
+
+      case 'triangle': // csucs kifele mutat
+        return [['M', w, 0], ['L', -w, h], ['L', -w, -h], ['Z']];
+
+      case 'hexagon': {
+        var p = [];
+        for (var i = 0; i < 6; i++) {
+          var a = i * TAU / 6;
+          p.push([i === 0 ? 'M' : 'L', Math.cos(a) * w, Math.sin(a) * h]);
+        }
+        p.push(['Z']);
+        return p;
+      }
+
+      case 'capsule': { // lekerekitett vegu rud — vonalas hatas
+        var t = h;                     // vastagsag fele
+        var e = Math.min(h, w);        // a lekerekites sugara
+        return [
+          ['M', -w + e, -t],
+          ['L', w - e, -t],
+          ['C', w - e + e * K, -t, w, -t * K, w, 0],
+          ['C', w, t * K, w - e + e * K, t, w - e, t],
+          ['L', -w + e, t],
+          ['C', -w + e - e * K, t, -w, t * K, -w, 0],
+          ['C', -w, -t * K, -w + e - e * K, -t, -w + e, -t],
+          ['Z']
+        ];
+      }
+
+      case 'chevron': {
+        // V alak allando vastagsaggal: a belso kontur a kulso x-iranyu
+        // eltolasa, mert egy egyenes d-vel valo x-eltolasa d*sin(dolesszog)
+        // meroleges tavolsagot ad — igy a szar vegig egyenletes marad.
+        var v = h * 0.5;                               // kivant vastagsag
+        var len = Math.sqrt(4 * w * w + h * h);
+        var off = v * len / Math.max(h, 1e-6);         // szukseges x-eltolas
+        // Nagyon lapos V-nel ez az eltolas elnyelne az egesz alakot; ilyenkor
+        // inkabb vekonyabb szar szuletik, de a V felismerheto marad.
+        if (off > w * 0.45) off = w * 0.45;
+        var e = off / (2 * w);                         // veg levagasa
+        return [
+          ['M', w, -h], ['L', -w, 0], ['L', w, h],
+          ['L', w, h * (1 - e)], ['L', -w + off, 0], ['L', w, -h * (1 - e)],
+          ['Z']
+        ];
+      }
+
+      case 'petal': { // csepp: hegyes csucs kifele, kerek veg befele
+        return [
+          ['M', w, 0],
+          ['C', w * 0.22, h * 0.72, -w * 0.18, h, -w * 0.55, h * 0.66],
+          ['C', -w, h * 0.32, -w, -h * 0.32, -w * 0.55, -h * 0.66],
+          ['C', -w * 0.18, -h, w * 0.22, -h * 0.72, w, 0],
+          ['Z']
+        ];
+      }
+
+      case 'ring': { // lyukas gyuru — belso kor forditott iranyban (nonzero)
+        var iw = w * 0.52, ih = h * 0.52;
+        return [
+          ['M', w, 0],
+          ['C', w, h * K, w * K, h, 0, h],
+          ['C', -w * K, h, -w, h * K, -w, 0],
+          ['C', -w, -h * K, -w * K, -h, 0, -h],
+          ['C', w * K, -h, w, -h * K, w, 0],
+          ['Z'],
+          ['M', iw, 0],
+          ['C', iw, -ih * K, iw * K, -ih, 0, -ih],
+          ['C', -iw * K, -ih, -iw, -ih * K, -iw, 0],
+          ['C', -iw, ih * K, -iw * K, ih, 0, ih],
+          ['C', iw * K, ih, iw, ih * K, iw, 0],
+          ['Z']
+        ];
+      }
+
+      case 'circle':
+      default:
+        return [
+          ['M', w, 0],
+          ['C', w, h * K, w * K, h, 0, h],
+          ['C', -w * K, h, -w, h * K, -w, 0],
+          ['C', -w, -h * K, -w * K, -h, 0, -h],
+          ['C', w * K, -h, w, -h * K, w, 0],
+          ['Z']
+        ];
+    }
+  }
+
+  /* affin transzformacio egy lokalis path-ra.
+     m = [a,b,c,d,e,f]  ->  x' = a*x + c*y + e ; y' = b*x + d*y + f  */
+  function applyMatrix(path, m) {
+    var a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5];
+    var out = [];
+    for (var i = 0; i < path.length; i++) {
+      var s = path[i], cmd = s[0];
+      if (cmd === 'Z') { out.push(['Z']); continue; }
+      var seg = [cmd];
+      for (var j = 1; j < s.length; j += 2) {
+        var x = s[j], y = s[j + 1];
+        seg.push(a * x + c * y + e, b * x + d * y + f);
+      }
+      out.push(seg);
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * gomb / dom torzitas — a sik sugarat gombfeluletre vetiti
+   * ------------------------------------------------------------------ */
+  function makeWarp(w, Rmax) {
+    if (w <= 0.001) {
+      return { map: function (r) { return r; }, scales: function () { return [1, 1]; } };
+    }
+    var a = w * Math.PI / 2 * 0.985;
+    var sa = Math.sin(a);
+    function map(r) {
+      var u = Math.min(r / Rmax, 1.4);
+      return Rmax * Math.sin(u * a) / sa;
+    }
+    return {
+      map: map,
+      scales: function (r) {
+        var u = Math.min(r / Rmax, 1.4);
+        var sr = (a / sa) * Math.cos(u * a);
+        var st = r > 1e-6 ? map(r) / r : (a / sa);
+        return [Math.max(sr, 0.02), Math.max(st, 0.02)];
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * meret-rampa a sugar menten
+   * ------------------------------------------------------------------ */
+  function rampAt(mode, amount, t) {
+    var a = amount;
+    switch (mode) {
+      case 'grow':   return 1 - a * (1 - t);
+      case 'shrink': return 1 - a * t;
+      case 'bell':   return 1 - a * Math.abs(2 * t - 1);
+      case 'valley': return 1 - a * (1 - Math.abs(2 * t - 1));
+      case 'wave':   return 1 - a * 0.5 * (1 - Math.cos(t * TAU * 2));
+      case 'flat':
+      default:       return 1;
+    }
+  }
+
+  var RAMP_MODES = ['flat', 'grow', 'shrink', 'bell', 'valley', 'wave'];
+  var ORIENTS = ['tangent', 'radial', 'fixed', 'spiral'];
+  var MODES = ['spiral', 'rings', 'phyllo'];
+
+  /* ------------------------------------------------------------------ *
+   * FO GENERATOR
+   * P = parameter objektum (lasd params.js)
+   * visszateres: { paths: [ [cmd,...], ... ], count: n }
+   * ------------------------------------------------------------------ */
+  function generate(P) {
+    var paths = [];
+    var seed = P.seed | 0;
+
+    var rIn = Math.min(P.rInner, P.rOuter) / 100 * RMAX;
+    var rOut = Math.max(P.rInner, P.rOuter) / 100 * RMAX;
+    if (rOut - rIn < 4) rOut = rIn + 4;
+
+    var strands = Math.max(1, Math.round(P.strands));
+    var steps = Math.max(1, Math.round(P.steps));
+    var mode = P.mode;
+
+    var warp = makeWarp(P.warp, RMAX);
+    var warpSize = P.warpSize;
+    var chaos = P.chaos / 100;
+    var symOrder = Math.max(1, Math.round(P.symOrder));
+    var lobes = Math.round(P.lobes);
+    var pAmp = P.petalAmp / 100;
+    var pPhase = P.petalPhase * Math.PI / 180;
+    var spacing = P.spacing;
+    var scale = P.scale / 100;
+    var ratio = P.ratio;
+    var spin = P.spin * Math.PI / 180;
+    var spinRamp = P.spinRamp * Math.PI / 180;
+    var twistTurns = P.twist;
+
+    // a jitter-minta ismetlodesi periodusa -> forgasszimmetria
+    var period = Math.max(1, Math.round(strands / symOrder));
+
+    if (strands * steps > 6000) steps = Math.max(1, Math.floor(6000 / strands));
+    var ringCount = steps;
+    var isArc = P.shape === 'arc';
+    var ramp = function (t) { return rampAt(P.rampMode, P.rampAmount / 100, t); };
+
+    /* A racs folytonos lekepezese: (szal-index, lepes-index) -> polar (r, ang).
+       Tortszamu indexre is ertelmes, ezert az "arc" cella a sajat sarkait
+       ugyanezen a lekepezesen keresztul kapja meg — igy pontosan koveti a
+       csavart racsot a szirom-modulacioval egyutt. */
+    function place(sf, kf) {
+      var t = ringCount > 1 ? kf / (ringCount - 1) : 0.5;
+      var tc = t < 0 ? 0 : t;
+      var ru = Math.pow(tc, spacing);
+      // Egyetlen gyuru eseten kf=0 a sav kozepe, kf=±0.5 a ket hatara —
+      // igy a cella (hk=0.5-nel) pontosan a teljes savot fedi le.
+      var r = ringCount > 1
+        ? rIn + (rOut - rIn) * ru
+        : (rIn + rOut) / 2 + kf * (rOut - rIn);
+      var ang = sf * TAU / strands +
+        twistTurns * TAU * (mode === 'rings' ? kf / Math.max(ringCount, 1) : ru);
+      if (lobes > 0 && pAmp !== 0) {
+        var inner = 1 - (t < 0 ? 0 : (t > 1 ? 1 : t));
+        r *= 1 + pAmp * Math.cos(lobes * ang + pPhase) * (0.35 + 0.65 * inner);
+      }
+      return { r: r < 0.5 ? 0.5 : r, ang: ang };
+    }
+
+    function xy(pt) {
+      var rw = warp.map(pt.r);
+      return [CX + Math.cos(pt.ang) * rw, CY + Math.sin(pt.ang) * rw];
+    }
+
+    /* Racscella zart poligonkent — elenkent tobb mintaval, hogy az ivelt
+       hatarok es a torzitas is latszodjanak. */
+    function gridCell(s0, k0, hs, hk) {
+      var p = [], N = 4, i, u, c;
+      for (i = 0; i <= N; i++) {
+        u = -hs + 2 * hs * i / N;
+        c = xy(place(s0 + u, k0 - hk));
+        p.push([i === 0 ? 'M' : 'L', c[0], c[1]]);
+      }
+      for (i = 1; i <= N; i++) {
+        u = -hk + 2 * hk * i / N;
+        c = xy(place(s0 + hs, k0 + u));
+        p.push(['L', c[0], c[1]]);
+      }
+      for (i = 1; i <= N; i++) {
+        u = hs - 2 * hs * i / N;
+        c = xy(place(s0 + u, k0 + hk));
+        p.push(['L', c[0], c[1]]);
+      }
+      for (i = 1; i < N; i++) {
+        u = hk - 2 * hk * i / N;
+        c = xy(place(s0 - hs, k0 + u));
+        p.push(['L', c[0], c[1]]);
+      }
+      p.push(['Z']);
+      return p;
+    }
+
+    /* Egy elem kiirasa affin transzformacioval (minden nem-arc alakzat). */
+    function emit(r, ang, t, cellR, cellT, js, ja) {
+      var sc = warp.scales(r);
+      var sr = 1 + (sc[0] - 1) * warpSize;
+      var st = 1 + (sc[1] - 1) * warpSize;
+      var base = Math.min(cellR, cellT);
+      var f = 0.5 * scale * ramp(t) * js;
+      var w = f * base * ratio;
+      var h = f * base;
+      if (w <= 0.15 || h <= 0.15) return;
+
+      var local;
+      switch (P.orient) {
+        case 'radial':  local = 0; break;
+        case 'fixed':   local = -ang; break;
+        case 'spiral':  local = spinRamp * t; break;
+        default:        local = Math.PI / 2; break;
+      }
+      local += spin + ja;
+
+      var rw = warp.map(r);
+      var px = CX + Math.cos(ang) * rw;
+      var py = CY + Math.sin(ang) * rw;
+
+      // translate(px,py) · rotate(ang) · scale(sr,st) · rotate(local)
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      var cl = Math.cos(local), sl = Math.sin(local);
+      paths.push(applyMatrix(shapeLocal(P.shape, w, h), [
+        ca * sr * cl - sa * st * sl,
+        sa * sr * cl + ca * st * sl,
+        -ca * sr * sl - sa * st * cl,
+        -sa * sr * sl + ca * st * cl,
+        px, py
+      ]));
+    }
+
+    if (mode === 'phyllo') {
+      var n = Math.max(2, strands * steps);
+      var div = GOLDEN * (1 + twistTurns * 0.02);
+      var area = Math.PI * Math.abs(rOut * rOut - rIn * rIn);
+      var cell = Math.sqrt(area / n);
+      var symN = Math.max(1, Math.round(n / symOrder));
+      for (var i = 0; i < n; i++) {
+        var tt = i / (n - 1);
+        var key = i % symN;
+        var jr = 0, jt = 0, js = 1, ja = 0;
+        if (chaos > 0) {
+          jr = srnd(seed, key, 11) * chaos * cell * 0.55;
+          jt = srnd(seed, key, 23) * chaos * cell * 0.55;
+          js = 1 + srnd(seed, key, 37) * chaos * 0.85;
+          ja = srnd(seed, key, 53) * chaos * Math.PI;
+          if (js < 0.05) continue;
+        }
+        var rp = rIn + (rOut - rIn) * Math.pow(tt, 0.5 * spacing) + jr;
+        if (rp < 1) rp = 1;
+        var ap = i * div + jt / rp;
+        if (lobes > 0 && pAmp !== 0) {
+          rp *= 1 + pAmp * Math.cos(lobes * ap + pPhase) * (0.35 + 0.65 * (1 - tt));
+        }
+        emit(rp, ap, tt, cell, cell, js, ja);
+      }
+      return { paths: paths, count: paths.length };
+    }
+
+    for (var s = 0; s < strands; s++) {
+      for (var k = 0; k < ringCount; k++) {
+        var t = ringCount > 1 ? k / (ringCount - 1) : 0.5;
+        var ds = 0, dk = 0, jsz = 1, jang = 0;
+        if (chaos > 0) {
+          var kk = (s % period) * 7919 + k;
+          ds = srnd(seed, kk, 23) * chaos * 0.55;
+          dk = srnd(seed, kk, 11) * chaos * 0.55;
+          jsz = 1 + srnd(seed, kk, 37) * chaos * 0.85;
+          jang = srnd(seed, kk, 53) * chaos * Math.PI;
+          if (jsz < 0.05) continue;
+        }
+        var pt = place(s + ds, k + dk);
+        var cT = TAU * Math.max(pt.r, 1) / strands;
+        var cR = ringCount > 1 ? (rOut - rIn) / (ringCount - 1) : (rOut - rIn);
+
+        if (isArc) {
+          var g = 0.5 * scale * ramp(t) * jsz;
+          if (g <= 0.005) continue;
+          paths.push(gridCell(s + ds, k + dk, g, g * ratio));
+        } else {
+          emit(pt.r, pt.ang, t, cR, cT, jsz, jang);
+        }
+      }
+    }
+
+    return { paths: paths, count: paths.length };
+  }
+
+  global.Geometry = {
+    generate: generate,
+    shapeLocal: shapeLocal,
+    applyMatrix: applyMatrix,
+    SHAPES: SHAPES,
+    RAMP_MODES: RAMP_MODES,
+    ORIENTS: ORIENTS,
+    MODES: MODES,
+    ART: ART,
+    CX: CX, CY: CY, RMAX: RMAX
+  };
+})(window);
+
+﻿/* params.js — parameter sema, kategoriak, palettak, presetek */
+(function (global) {
+  'use strict';
+
+  /* Minden parameter definicioja.
+     type: 'range' | 'option' | 'shape' | 'color' | 'seed' */
+  var DEFS = {
+    /* --- rács --- */
+    mode:      { type: 'option', label: 'elrendezés', def: 'spiral',
+                 options: [['spiral', 'spirál'], ['rings', 'gyűrűk'], ['phyllo', 'arany']],
+                 hint: 'spirál: csavart szálak · gyűrűk: koncentrikus sorok · arany: aranymetszés-szög' },
+    strands:   { type: 'range', label: 'szálak', def: 24, min: 1, max: 96, step: 1,
+                 hint: 'a spirálszálak száma' },
+    steps:     { type: 'range', label: 'sűrűség', def: 9, min: 1, max: 40, step: 1,
+                 hint: 'elemek száma szálanként' },
+
+    /* --- forma --- */
+    shape:     { type: 'shape', label: 'alakzat', def: 'circle' },
+    scale:     { type: 'range', label: 'méret', def: 62, min: 4, max: 220, step: 1, unit: '%' },
+    ratio:     { type: 'range', label: 'nyújtás', def: 1, min: 0.1, max: 20, step: 0.1,
+                 hint: 'sugárirányú nyújtás — 1 fölött küllő, alatta lapos' },
+
+    /* --- csavarás --- */
+    twist:     { type: 'range', label: 'csavarás', def: 0.35, min: -3, max: 3, step: 0.01,
+                 hint: 'hány fordulat a belső és a külső határ között' },
+    spacing:   { type: 'range', label: 'térköz', def: 1, min: 0.3, max: 3, step: 0.02,
+                 hint: '1 alatt kifelé ritkul, fölötte befelé' },
+
+    /* --- szimmetria --- */
+    chaos:     { type: 'range', label: 'káosz', def: 0, min: 0, max: 100, step: 1, unit: '%',
+                 hint: 'pozíció, méret és szög szórása' },
+    symOrder:  { type: 'range', label: 'ismétlődés', def: 1, min: 1, max: 16, step: 1,
+                 hint: 'a véletlen minta ennyiszer ismétlődik körbe — így a rendetlenség szimmetrikus marad' },
+    seed:      { type: 'seed', label: 'mag', def: 1734 },
+
+    /* --- sugár --- */
+    rInner:    { type: 'range', label: 'belső', def: 34, min: 0, max: 100, step: 0.5, unit: '%' },
+    rOuter:    { type: 'range', label: 'külső', def: 96, min: 0, max: 100, step: 0.5, unit: '%' },
+
+    /* --- méretgörbe --- */
+    rampMode:  { type: 'option', label: 'görbe', def: 'flat',
+                 options: [['flat', 'egyenes'], ['grow', 'növekvő'], ['shrink', 'csökkenő'],
+                           ['bell', 'harang'], ['valley', 'völgy'], ['wave', 'hullám']] },
+    rampAmount:{ type: 'range', label: 'mérték', def: 60, min: 0, max: 100, step: 1, unit: '%' },
+
+    /* --- domborítás --- */
+    warp:      { type: 'range', label: 'domborítás', def: 0, min: 0, max: 1, step: 0.01,
+                 hint: 'gömbre vetítés — térbeli, domború hatás' },
+    warpSize:  { type: 'range', label: 'követés', def: 1, min: 0, max: 1, step: 0.01,
+                 hint: 'az elemek mérete mennyire követi a torzítást' },
+
+    /* --- szirmok --- */
+    lobes:     { type: 'range', label: 'csúcsok', def: 0, min: 0, max: 24, step: 1,
+                 hint: 'hány szirom fut körbe a határon' },
+    petalAmp:  { type: 'range', label: 'mélység', def: 18, min: -60, max: 60, step: 1, unit: '%' },
+    petalPhase:{ type: 'range', label: 'fázis', def: 0, min: 0, max: 360, step: 1, unit: '°' },
+
+    /* --- forgatás --- */
+    orient:    { type: 'option', label: 'igazítás', def: 'tangent',
+                 options: [['tangent', 'érintő'], ['radial', 'sugár'],
+                           ['fixed', 'fix'], ['spiral', 'sodródó']] },
+    spin:      { type: 'range', label: 'elforgatás', def: 0, min: 0, max: 360, step: 1, unit: '°' },
+    spinRamp:  { type: 'range', label: 'sodrás', def: 180, min: -720, max: 720, step: 5, unit: '°',
+                 hint: 'csak sodródó igazításnál: elfordulás a sugár mentén' },
+
+    /* --- színek --- */
+    bg:        { type: 'color', label: 'háttér', def: '#0b0b0c' },
+    fg:        { type: 'color', label: 'minta', def: '#e8e8e6' }
+  };
+
+  /* Az alakzatok belso azonositoi valtozatlanok (a presetek ezekre
+     hivatkoznak), csak a megjelenitett nevuk magyar. */
+  var SHAPE_LABELS = {
+    circle: 'kör', square: 'négyzet', diamond: 'rombusz', triangle: 'háromszög',
+    hexagon: 'hatszög', capsule: 'rúd', chevron: 'ék', petal: 'szirom',
+    ring: 'gyűrű', arc: 'ív'
+  };
+
+  /* Kategoriak — ez a bottom sheet navigacio gerince.
+     Az elso par a fo sorban lathato, a tobbi felhuzas utan. */
+  var CATEGORIES = [
+    { id: 'geometry', label: 'forma',       params: ['shape', 'scale', 'ratio'] },
+    { id: 'twist',    label: 'csavarás',    params: ['twist', 'spacing'] },
+    { id: 'lattice',  label: 'rács',        params: ['mode', 'strands', 'steps'] },
+    { id: 'symmetry', label: 'szimmetria',  params: ['chaos', 'symOrder', 'seed'] },
+    { id: 'colour',   label: 'színek',      params: ['bg', 'fg'] },
+    { id: 'radius',   label: 'sugár',       params: ['rInner', 'rOuter'] },
+    { id: 'ramp',     label: 'méretgörbe',  params: ['rampMode', 'rampAmount'] },
+    { id: 'warp',     label: 'domborítás',  params: ['warp', 'warpSize'] },
+    { id: 'petal',    label: 'szirmok',     params: ['lobes', 'petalAmp', 'petalPhase'] },
+    { id: 'rotate',   label: 'forgatás',    params: ['orient', 'spin', 'spinRamp'] }
+  ];
+
+  var PALETTES = [
+    ['#0b0b0c', '#e8e8e6'],
+    ['#f2f1ee', '#141414'],
+    ['#111111', '#f25c2a'],
+    ['#f4efe6', '#1f4d3d'],
+    ['#0d1b2a', '#7fd1c1'],
+    ['#faf3e0', '#c1440e'],
+    ['#1a1a2e', '#e94560'],
+    ['#e8e3d9', '#3a2d28'],
+    ['#0f0f0f', '#d4af37'],
+    ['#eef2f5', '#2b4c7e']
+  ];
+
+  function defaults() {
+    var p = {};
+    for (var k in DEFS) if (DEFS.hasOwnProperty(k)) p[k] = DEFS[k].def;
+    return p;
+  }
+
+  /* Beepitett presetek — a referenciak nyelvere leforditva. */
+  var PRESETS = [
+    { name: 'raszter', p: { mode: 'spiral', shape: 'circle', strands: 26, steps: 10,
+        twist: 0.34, spacing: 1, scale: 84, ratio: 1, chaos: 46, symOrder: 3, seed: 4021,
+        rInner: 33, rOuter: 97, rampMode: 'flat', rampAmount: 60, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'tangent', spin: 0, spinRamp: 180,
+        bg: '#0b0b0c', fg: '#e8e8e6' } },
+
+    { name: 'dóm', p: { mode: 'spiral', shape: 'arc', strands: 24, steps: 8,
+        twist: 0.2, spacing: 1, scale: 90, ratio: 1, chaos: 0, symOrder: 1, seed: 1734,
+        rInner: 30, rOuter: 100, rampMode: 'flat', rampAmount: 60, warp: 0.78, warpSize: 1,
+        lobes: 0, petalAmp: 16, petalPhase: 0, orient: 'tangent', spin: 0, spinRamp: 180,
+        bg: '#f2f1ee', fg: '#141414' } },
+
+    { name: 'szirmos dóm', p: { mode: 'spiral', shape: 'arc', strands: 24, steps: 8,
+        twist: 0.12, spacing: 1, scale: 74, ratio: 1, chaos: 0, symOrder: 1, seed: 1734,
+        rInner: 30, rOuter: 100, rampMode: 'flat', rampAmount: 60, warp: 0.7, warpSize: 1,
+        lobes: 10, petalAmp: 14, petalPhase: 0, orient: 'tangent', spin: 0, spinRamp: 180,
+        bg: '#0b0b0c', fg: '#e8e8e6' } },
+
+    { name: 'moiré', p: { mode: 'spiral', shape: 'triangle', strands: 34, steps: 22,
+        twist: 1.15, spacing: 0.72, scale: 150, ratio: 1.4, chaos: 0, symOrder: 1, seed: 77,
+        rInner: 2, rOuter: 98, rampMode: 'grow', rampAmount: 55, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'radial', spin: 0, spinRamp: 180,
+        bg: '#ffffff', fg: '#000000' } },
+
+    { name: 'napraforgó', p: { mode: 'phyllo', shape: 'circle', strands: 16, steps: 12,
+        twist: 0, spacing: 1, scale: 62, ratio: 1, chaos: 12, symOrder: 1, seed: 909,
+        rInner: 4, rOuter: 96, rampMode: 'bell', rampAmount: 45, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'tangent', spin: 0, spinRamp: 180,
+        bg: '#ffffff', fg: '#0d0d0d' } },
+
+    { name: 'sugarak', p: { mode: 'spiral', shape: 'capsule', strands: 72, steps: 1,
+        twist: 0, spacing: 1, scale: 70, ratio: 18, chaos: 0, symOrder: 1, seed: 12,
+        rInner: 30, rOuter: 96, rampMode: 'flat', rampAmount: 60, warp: 0, warpSize: 1,
+        lobes: 1, petalAmp: 22, petalPhase: 120, orient: 'radial', spin: 0, spinRamp: 180,
+        bg: '#0b0b0c', fg: '#f5f3ef' } },
+
+    { name: 'ékek', p: { mode: 'spiral', shape: 'chevron', strands: 40, steps: 1,
+        twist: 0, spacing: 1, scale: 118, ratio: 3.2, chaos: 0, symOrder: 1, seed: 5,
+        rInner: 30, rOuter: 98, rampMode: 'flat', rampAmount: 60, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'radial', spin: 48, spinRamp: 180,
+        bg: '#f2f1ee', fg: '#141414' } },
+
+    { name: 'szövet', p: { mode: 'spiral', shape: 'capsule', strands: 40, steps: 26,
+        twist: 1.6, spacing: 1, scale: 165, ratio: 1.9, chaos: 0, symOrder: 1, seed: 3,
+        rInner: 46, rOuter: 99, rampMode: 'flat', rampAmount: 60, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'spiral', spin: 0, spinRamp: 90,
+        bg: '#f2f1ee', fg: '#232323' } },
+
+    { name: 'virág', p: { mode: 'spiral', shape: 'petal', strands: 18, steps: 7,
+        twist: 0.62, spacing: 1.15, scale: 128, ratio: 1.3, chaos: 8, symOrder: 6, seed: 2211,
+        rInner: 12, rOuter: 96, rampMode: 'grow', rampAmount: 62, warp: 0.25, warpSize: 0.6,
+        lobes: 6, petalAmp: 14, petalPhase: 0, orient: 'radial', spin: 0, spinRamp: 180,
+        bg: '#f4efe6', fg: '#1f4d3d' } },
+
+    { name: 'pálya', p: { mode: 'rings', shape: 'ring', strands: 22, steps: 6,
+        twist: 0.5, spacing: 1, scale: 96, ratio: 1, chaos: 0, symOrder: 1, seed: 88,
+        rInner: 26, rOuter: 96, rampMode: 'grow', rampAmount: 50, warp: 0, warpSize: 1,
+        lobes: 0, petalAmp: 18, petalPhase: 0, orient: 'tangent', spin: 0, spinRamp: 180,
+        bg: '#0d1b2a', fg: '#7fd1c1' } },
+
+    { name: 'szilánk', p: { mode: 'spiral', shape: 'diamond', strands: 28, steps: 14,
+        twist: -0.85, spacing: 1.25, scale: 108, ratio: 1.6, chaos: 18, symOrder: 4, seed: 640,
+        rInner: 18, rOuter: 98, rampMode: 'bell', rampAmount: 58, warp: 0.4, warpSize: 0.85,
+        lobes: 8, petalAmp: -20, petalPhase: 22, orient: 'spiral', spin: 0, spinRamp: 320,
+        bg: '#111111', fg: '#f25c2a' } }
+  ];
+
+  global.Params = {
+    DEFS: DEFS,
+    SHAPE_LABELS: SHAPE_LABELS,
+    CATEGORIES: CATEGORIES,
+    PALETTES: PALETTES,
+    PRESETS: PRESETS,
+    defaults: defaults
+  };
+})(window);
+
+/* render.js — canvas rajzolas + path -> "d" string */
+(function (global) {
+  'use strict';
+
+  var ART = 1000;
+
+  function num(v) {
+    // rovid, de eleg pontos szamformatum (2 tizedes)
+    var r = Math.round(v * 100) / 100;
+    return r === (r | 0) ? String(r | 0) : String(r);
+  }
+
+  /* Path parancsok -> SVG "d" reszlet */
+  function pathToD(path) {
+    var out = [];
+    for (var i = 0; i < path.length; i++) {
+      var s = path[i];
+      if (s[0] === 'Z') { out.push('Z'); continue; }
+      var seg = s[0];
+      for (var j = 1; j < s.length; j++) seg += (j > 1 ? ' ' : '') + num(s[j]);
+      out.push(seg);
+    }
+    return out.join('');
+  }
+
+  function allToD(paths) {
+    var out = '';
+    for (var i = 0; i < paths.length; i++) out += pathToD(paths[i]);
+    return out;
+  }
+
+  /* Canvas rajzolas. A canvas mar be van allitva (dpr), a fn a
+     megadott negyzetes teruletre skalazza az 1000x1000 artboardot. */
+  function drawCanvas(ctx, paths, opts) {
+    var W = opts.width, H = opts.height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(opts.dpr, opts.dpr);
+    ctx.fillStyle = opts.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    var side = Math.min(W, H) * (opts.fit || 1);
+    var k = side / ART;
+    ctx.translate((W - side) / 2, (H - side) / 2 + (opts.offsetY || 0));
+    ctx.scale(k, k);
+
+    ctx.fillStyle = opts.fg;
+    ctx.beginPath();
+    for (var i = 0; i < paths.length; i++) {
+      var p = paths[i];
+      for (var j = 0; j < p.length; j++) {
+        var s = p[j];
+        switch (s[0]) {
+          case 'M': ctx.moveTo(s[1], s[2]); break;
+          case 'L': ctx.lineTo(s[1], s[2]); break;
+          case 'C': ctx.bezierCurveTo(s[1], s[2], s[3], s[4], s[5], s[6]); break;
+          case 'Z': ctx.closePath(); break;
+        }
+      }
+    }
+    ctx.fill('nonzero');
+    ctx.restore();
+  }
+
+  /* Kis elonezeti ikon egy alakzathoz (a shape-picker hasznalja) */
+  function shapeIcon(name, size, color) {
+    var half = size * 0.36;
+    var path;
+    if (name === 'arc') {
+      // az "arc" nem lokalis alakzat: kezi minta-cella
+      var r = size * 0.42, cx = size / 2, cy = size / 2, dth = 0.62, dr = size * 0.16;
+      var p = [], i, a;
+      for (i = 0; i <= 8; i++) {
+        a = -Math.PI / 2 - dth + 2 * dth * (i / 8);
+        p.push([i === 0 ? 'M' : 'L', cx + Math.cos(a) * (r + dr), cy + Math.sin(a) * (r + dr)]);
+      }
+      for (i = 8; i >= 0; i--) {
+        a = -Math.PI / 2 - dth + 2 * dth * (i / 8);
+        p.push(['L', cx + Math.cos(a) * (r - dr), cy + Math.sin(a) * (r - dr)]);
+      }
+      p.push(['Z']);
+      path = p;
+    } else {
+      path = global.Geometry.applyMatrix(
+        global.Geometry.shapeLocal(name, half, half),
+        [0, 1, -1, 0, size / 2, size / 2] // 90 fokos forgatas: fuggolegesen all
+      );
+    }
+    return '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size +
+           '" xmlns="http://www.w3.org/2000/svg"><path d="' + pathToD(path) +
+           '" fill="' + color + '"/></svg>';
+  }
+
+  global.Render = {
+    pathToD: pathToD,
+    allToD: allToD,
+    drawCanvas: drawCanvas,
+    shapeIcon: shapeIcon,
+    num: num,
+    ART: ART
+  };
+})(window);
+
+/* exporters.js — SVG / PDF / PNG kiiras ugyanabbol a path-halmazbol.
+   A PDF-et sajat kezuleg allitjuk elo, kulso konyvtar nelkul. */
+(function (global) {
+  'use strict';
+
+  var ART = 1000;
+
+  function hexToRgb(hex) {
+    var h = String(hex).replace('#', '').trim();
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    if (isNaN(n)) n = 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function pdfColor(hex) {
+    var c = hexToRgb(hex);
+    return (c[0] / 255).toFixed(4) + ' ' + (c[1] / 255).toFixed(4) + ' ' + (c[2] / 255).toFixed(4);
+  }
+
+  function luminance(hex) {
+    var c = hexToRgb(hex);
+    return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  }
+
+  /* ---------------------------------------------------------------- SVG */
+  function toSVG(paths, opts) {
+    var size = opts.size || ART;
+    var d = global.Render.allToD(paths);
+    var s = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size +
+      '" viewBox="0 0 ' + ART + ' ' + ART + '">\n';
+    if (!opts.transparent) {
+      s += '  <rect width="' + ART + '" height="' + ART + '" fill="' + opts.bg + '"/>\n';
+    }
+    s += '  <path fill="' + opts.fg + '" fill-rule="nonzero" d="' + d + '"/>\n</svg>\n';
+    return s;
+  }
+
+  /* ---------------------------------------------------------------- PDF */
+  function pathToPDF(path, out) {
+    for (var i = 0; i < path.length; i++) {
+      var s = path[i], n = global.Render.num;
+      switch (s[0]) {
+        case 'M': out.push(n(s[1]) + ' ' + n(s[2]) + ' m'); break;
+        case 'L': out.push(n(s[1]) + ' ' + n(s[2]) + ' l'); break;
+        case 'C': out.push(n(s[1]) + ' ' + n(s[2]) + ' ' + n(s[3]) + ' ' + n(s[4]) + ' ' +
+                           n(s[5]) + ' ' + n(s[6]) + ' c'); break;
+        case 'Z': out.push('h'); break;
+      }
+    }
+  }
+
+  function toPDF(paths, opts) {
+    var pt = opts.size || 512;              // MediaBox oldalhossz pontban
+    var k = pt / ART;
+
+    var cs = [];
+    if (!opts.transparent) {
+      cs.push(pdfColor(opts.bg) + ' rg');
+      cs.push('0 0 ' + pt + ' ' + pt + ' re f');
+    }
+    // artboard -> PDF: skalazas + y tukrozes (a PDF origoja bal alul van)
+    cs.push('q ' + k.toFixed(6) + ' 0 0 ' + (-k).toFixed(6) + ' 0 ' + pt + ' cm');
+    cs.push(pdfColor(opts.fg) + ' rg');
+    for (var i = 0; i < paths.length; i++) pathToPDF(paths[i], cs);
+    cs.push('f');
+    cs.push('Q');
+    var content = cs.join('\n') + '\n';
+
+    var objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pt + ' ' + pt +
+        '] /Contents 4 0 R /Resources << /ProcSet [/PDF] >> >>',
+      '<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream'
+    ];
+
+    var head = '%PDF-1.4\n%âãÏÓ\n';
+    var body = '';
+    var offsets = [];
+    var pos = head.length;
+    for (var j = 0; j < objs.length; j++) {
+      offsets.push(pos);
+      var chunk = (j + 1) + ' 0 obj\n' + objs[j] + '\nendobj\n';
+      body += chunk;
+      pos += chunk.length;
+    }
+
+    var xrefPos = pos;
+    var xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \r\n';
+    for (var m = 0; m < offsets.length; m++) {
+      xref += pad10(offsets[m]) + ' 00000 n \r\n';
+    }
+    var trailer = 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\n' +
+                  'startxref\n' + xrefPos + '\n%%EOF\n';
+
+    return latin1Bytes(head + body + xref + trailer);
+  }
+
+  function pad10(n) {
+    var s = String(n);
+    while (s.length < 10) s = '0' + s;
+    return s;
+  }
+
+  function latin1Bytes(str) {
+    var b = new Uint8Array(str.length);
+    for (var i = 0; i < str.length; i++) b[i] = str.charCodeAt(i) & 0xff;
+    return b;
+  }
+
+  /* ---------------------------------------------------------------- PNG */
+  function toPNG(paths, opts) {
+    return new Promise(function (resolve) {
+      var size = opts.size || 2048;
+      var c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      var ctx = c.getContext('2d');
+      if (opts.transparent) ctx.clearRect(0, 0, size, size);
+      global.Render.drawCanvas(ctx, paths, {
+        width: size, height: size, dpr: 1,
+        bg: opts.transparent ? 'rgba(0,0,0,0)' : opts.bg,
+        fg: opts.fg, fit: 1
+      });
+      c.toBlob(function (blob) { resolve(blob); }, 'image/png');
+    });
+  }
+
+  /* ------------------------------------------------------------ letoltes */
+  function download(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 4000);
+  }
+
+  /* iOS-en a letoltes gyakran nem indul el — ott a megosztas-lap a jaratos ut. */
+  function canShareFiles() {
+    return !!(navigator.canShare && navigator.share);
+  }
+
+  function shareFile(blob, filename, mime) {
+    var file = new File([blob], filename, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: filename });
+    }
+    return Promise.reject(new Error('share-unsupported'));
+  }
+
+  global.Exporters = {
+    toSVG: toSVG,
+    toPDF: toPDF,
+    toPNG: toPNG,
+    download: download,
+    shareFile: shareFile,
+    canShareFiles: canShareFiles,
+    luminance: luminance,
+    hexToRgb: hexToRgb
+  };
+})(window);
+
+/* ui.js — kontroll-epitok, csempek, bottom sheet gesztusok */
+(function (global) {
+  'use strict';
+
+  var D = Params.DEFS;
+
+  function el(tag, cls, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+
+  /* Egy 'option' tipusu parameter ertekehez a megjelenitendo magyar cimke. */
+  function optLabel(key, v) {
+    var d = D[key];
+    if (d && d.options) {
+      for (var i = 0; i < d.options.length; i++) if (d.options[i][0] === v) return d.options[i][1];
+    }
+    return String(v);
+  }
+
+  function fmt(key, v) {
+    var d = D[key];
+    if (d.type === 'option') return optLabel(key, v);
+    if (d.type === 'range') {
+      var dec = d.step < 1 ? (d.step < 0.05 ? 2 : 1) : 0;
+      return Number(v).toFixed(dec) + (d.unit || '');
+    }
+    return String(v);
+  }
+
+  /* ------------------------------------------------------------- kontroll */
+  /* onChange(key, value, live) — live=true a huzas kozben */
+  function buildControl(key, P, onChange) {
+    var d = D[key];
+    if (d.type === 'range')  return rangeCtl(key, d, P, onChange);
+    if (d.type === 'option') return optionCtl(key, d, P, onChange);
+    if (d.type === 'shape')  return shapeCtl(key, d, P, onChange);
+    if (d.type === 'color')  return colorCtl(key, d, P, onChange);
+    if (d.type === 'seed')   return seedCtl(key, d, P, onChange);
+    return el('div');
+  }
+
+  function rangeCtl(key, d, P, onChange) {
+    var wrap = el('div', 'ctl');
+    var head = el('div', 'ctl-head');
+    var name = el('span', 'ctl-name', d.label);
+    var val = el('span', 'ctl-value', fmt(key, P[key]));
+    head.appendChild(name); head.appendChild(val);
+    wrap.appendChild(head);
+
+    var inp = document.createElement('input');
+    inp.type = 'range';
+    inp.min = d.min; inp.max = d.max; inp.step = d.step;
+    inp.value = P[key];
+    inp.addEventListener('input', function () {
+      var v = parseFloat(inp.value);
+      val.textContent = fmt(key, v);
+      onChange(key, v, true);
+    });
+    inp.addEventListener('change', function () { onChange(key, parseFloat(inp.value), false); });
+    wrap.appendChild(inp);
+
+    if (d.hint) wrap.appendChild(el('div', 'ctl-hint', d.hint));
+    wrap._sync = function (p) { inp.value = p[key]; val.textContent = fmt(key, p[key]); };
+    return wrap;
+  }
+
+  function optionCtl(key, d, P, onChange) {
+    var wrap = el('div', 'ctl');
+    var head = el('div', 'ctl-head');
+    head.appendChild(el('span', 'ctl-name', d.label));
+    wrap.appendChild(head);
+
+    var segs = el('div', 'segs');
+    var btns = [];
+    d.options.forEach(function (o) {
+      var b = el('button', 'seg', o[1]);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(P[key] === o[0]));
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+        b.setAttribute('aria-pressed', 'true');
+        onChange(key, o[0], false);
+      });
+      btns.push(b);
+      segs.appendChild(b);
+    });
+    wrap.appendChild(segs);
+    if (d.hint) wrap.appendChild(el('div', 'ctl-hint', d.hint));
+    wrap._sync = function (p) {
+      btns.forEach(function (b, i) { b.setAttribute('aria-pressed', String(d.options[i][0] === p[key])); });
+    };
+    return wrap;
+  }
+
+  function shapeCtl(key, d, P, onChange) {
+    var list = Geometry.SHAPES;
+    var wrap = el('div');
+    var car = el('div', 'carousel');
+    var items = [];
+
+    list.forEach(function (nm, i) {
+      var b = el('button', 'car-item');
+      b.type = 'button';
+      var g = el('div', 'glyph', Render.shapeIcon(nm, 88, '#e8e8e6'));
+      var cap = el('div', 'cap', Params.SHAPE_LABELS[nm] || nm);
+      var col = el('div');
+      col.style.display = 'grid';
+      col.style.justifyItems = 'center';
+      col.appendChild(g); col.appendChild(cap);
+      b.appendChild(col);
+      b.setAttribute('aria-selected', String(P[key] === nm));
+      b.addEventListener('click', function () { center(i, true); });
+      items.push(b);
+      car.appendChild(b);
+    });
+    wrap.appendChild(car);
+
+    var rail = el('div', 'car-rail', '<i></i>');
+    var bar = rail.firstChild;
+    wrap.appendChild(rail);
+
+    var quiet = false, raf = 0;
+
+    function mark(idx) {
+      items.forEach(function (b, i) { b.setAttribute('aria-selected', String(i === idx)); });
+      var w = 100 / list.length;
+      bar.style.width = w + '%';
+      bar.style.transform = 'translateX(' + (idx * 100) + '%)';
+    }
+
+    function nearest() {
+      var mid = car.scrollLeft + car.clientWidth / 2;
+      var best = 0, bd = Infinity;
+      for (var i = 0; i < items.length; i++) {
+        var c = items[i].offsetLeft + items[i].offsetWidth / 2;
+        var dd = Math.abs(c - mid);
+        if (dd < bd) { bd = dd; best = i; }
+      }
+      return best;
+    }
+
+    function center(i, emit) {
+      var it = items[i];
+      quiet = true;
+      car.scrollTo({ left: it.offsetLeft + it.offsetWidth / 2 - car.clientWidth / 2, behavior: 'smooth' });
+      mark(i);
+      if (emit) onChange(key, list[i], false);
+      setTimeout(function () { quiet = false; }, 420);
+    }
+
+    car.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        var i = nearest();
+        mark(i);
+        if (!quiet && list[i] !== wrap._cur) { wrap._cur = list[i]; onChange(key, list[i], true); }
+      });
+    }, { passive: true });
+
+    wrap._cur = P[key];
+    wrap._afterMount = function () {
+      var pad = Math.max(0, car.clientWidth / 2 - items[0].offsetWidth / 2);
+      car.style.paddingLeft = pad + 'px';
+      car.style.paddingRight = pad + 'px';
+      var i = Math.max(0, list.indexOf(P[key]));
+      quiet = true;
+      car.scrollLeft = items[i].offsetLeft + items[i].offsetWidth / 2 - car.clientWidth / 2;
+      mark(i);
+      setTimeout(function () { quiet = false; }, 60);
+    };
+    wrap._sync = function (p) {
+      var i = Math.max(0, list.indexOf(p[key]));
+      wrap._cur = p[key];
+      center(i, false);
+    };
+    return wrap;
+  }
+
+  function colorCtl(key, d, P, onChange) {
+    var wrap = el('div', 'ctl');
+    var row = el('div', 'color-row');
+    var dot = el('div', 'color-dot');
+    dot.style.background = P[key];
+    var inp = document.createElement('input');
+    inp.type = 'color';
+    inp.value = P[key];
+    dot.appendChild(inp);
+    var meta = el('div', 'color-meta', '<b>' + d.label + '</b><small>' + P[key] + '</small>');
+    inp.addEventListener('input', function () {
+      dot.style.background = inp.value;
+      meta.querySelector('small').textContent = inp.value;
+      onChange(key, inp.value, true);
+    });
+    row.appendChild(dot); row.appendChild(meta);
+    wrap.appendChild(row);
+    wrap._sync = function (p) {
+      inp.value = p[key];
+      dot.style.background = p[key];
+      meta.querySelector('small').textContent = p[key];
+    };
+    return wrap;
+  }
+
+  function seedCtl(key, d, P, onChange) {
+    var wrap = el('div', 'ctl');
+    var head = el('div', 'ctl-head');
+    head.appendChild(el('span', 'ctl-name', d.label));
+    wrap.appendChild(head);
+    var row = el('div', 'seed-row');
+    var v = el('div', 'seed-val', String(P[key]));
+    var b = el('button', 'btn', 'új');
+    b.type = 'button';
+    b.style.flex = '0 0 96px';
+    b.addEventListener('click', function () {
+      var n = Math.floor(Math.random() * 99999);
+      v.textContent = n;
+      onChange(key, n, false);
+    });
+    row.appendChild(v); row.appendChild(b);
+    wrap.appendChild(row);
+    wrap._sync = function (p) { v.textContent = String(p[key]); };
+    return wrap;
+  }
+
+  /* --------------------------------------------------------------- csempe */
+  function tileInner(catId, P) {
+    switch (catId) {
+      case 'geometry':
+        return '<div>' + Render.shapeIcon(P.shape, 46, '#e8e8e6') + '</div>' +
+               '<div class="tile-sub">' + (Params.SHAPE_LABELS[P.shape] || P.shape) + '</div>';
+      case 'colour':
+        return '<div class="swatch-pair">' +
+               '<i class="swatch" style="background:' + P.bg + '"></i>' +
+               '<i class="swatch" style="background:' + P.fg + '"></i></div>';
+      case 'twist':
+        return '<span class="tile-val">' + Number(P.twist).toFixed(2) + '</span>' +
+               '<div class="tile-sub">fordulat</div>';
+      case 'lattice':
+        return '<span class="tile-val">' + P.strands + '×' + P.steps + '</span>' +
+               '<div class="tile-sub">' + optLabel('mode', P.mode) + '</div>';
+      case 'symmetry':
+        return '<span class="tile-val">' + P.chaos + '%</span>' +
+               '<div class="tile-sub">ism. ' + P.symOrder + '</div>';
+      case 'radius':
+        return '<span class="tile-val">' + Math.round(P.rInner) + '–' + Math.round(P.rOuter) + '</span>' +
+               '<div class="tile-sub">belső–külső</div>';
+      case 'ramp':
+        return '<span class="tile-val" style="font-size:16px">' + optLabel('rampMode', P.rampMode) + '</span>' +
+               '<div class="tile-sub">' + P.rampAmount + '%</div>';
+      case 'warp':
+        return '<span class="tile-val">' + Math.round(P.warp * 100) + '%</span>' +
+               '<div class="tile-sub">domború</div>';
+      case 'petal':
+        return '<span class="tile-val">' + P.lobes + '</span>' +
+               '<div class="tile-sub">csúcs</div>';
+      case 'rotate':
+        return '<span class="tile-val" style="font-size:16px">' + optLabel('orient', P.orient) + '</span>' +
+               '<div class="tile-sub">' + P.spin + '°</div>';
+      default:
+        return '';
+    }
+  }
+
+  function makeTile(cat, P, onTap) {
+    var b = el('button', 'tile');
+    b.type = 'button';
+    b.dataset.cat = cat.id;
+    b.innerHTML = '<div class="tile-label">' + cat.label + '</div><div class="tile-box">' +
+                  tileInner(cat.id, P) + '</div>';
+    b.addEventListener('click', function () { onTap(cat.id); });
+    return b;
+  }
+
+  function refreshTiles(root, P) {
+    var nodes = root.querySelectorAll('.tile');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].querySelector('.tile-box').innerHTML = tileInner(nodes[i].dataset.cat, P);
+    }
+  }
+
+  /* ------------------------------------------------------- bottom sheet */
+  /* A lap magassaga valtozik (nem a transzlacio), igy a tartalom
+     "peek" allapotban is a lathato savban marad. */
+  function initSheet(sheet, opts) {
+    var grabber = sheet.querySelector('#grabber');
+    var startY = 0, startH = 0, dragging = false, moved = false;
+    var lastY = 0, lastT = 0, vel = 0;
+
+    function peekPx() {
+      var s = getComputedStyle(document.documentElement);
+      return parseFloat(s.getPropertyValue('--sheet-peek')) || 196;
+    }
+    function maxH() { return window.innerHeight * 0.76; }
+
+    function down(e) {
+      dragging = true; moved = false;
+      startY = lastY = e.clientY;
+      lastT = performance.now();
+      vel = 0;
+      startH = sheet.offsetHeight;
+      sheet.classList.add('dragging');
+      if (grabber.setPointerCapture) grabber.setPointerCapture(e.pointerId);
+    }
+    function move(e) {
+      if (!dragging) return;
+      var dy = e.clientY - startY;
+      if (Math.abs(dy) > 3) moved = true;
+      var now = performance.now();
+      if (now - lastT > 8) { vel = (e.clientY - lastY) / (now - lastT); lastY = e.clientY; lastT = now; }
+      var h = startH - dy;
+      var lo = peekPx() * 0.72, hi = maxH();
+      if (h < lo) h = lo - Math.pow(lo - h, 0.62);
+      if (h > hi) h = hi + Math.pow(h - hi, 0.62);
+      sheet.style.height = h + 'px';
+      e.preventDefault();
+    }
+    function up() {
+      if (!dragging) return;
+      dragging = false;
+      sheet.classList.remove('dragging');
+      var h = sheet.offsetHeight;
+      sheet.style.height = '';
+      sheet.classList.remove('dragging');
+      if (!moved) { opts.onTapGrabber(); return; }
+      if (vel > 0.75) opts.setState('peek');
+      else if (vel < -0.75) opts.setState('open');
+      else opts.setState(h > (peekPx() + maxH()) / 2 ? 'open' : 'peek');
+    }
+
+    grabber.addEventListener('pointerdown', down);
+    grabber.addEventListener('pointermove', move);
+    grabber.addEventListener('pointerup', up);
+    grabber.addEventListener('pointercancel', up);
+  }
+
+  global.UI = {
+    el: el,
+    fmt: fmt,
+    optLabel: optLabel,
+    buildControl: buildControl,
+    makeTile: makeTile,
+    refreshTiles: refreshTiles,
+    tileInner: tileInner,
+    initSheet: initSheet
+  };
+})(window);
+
+/* app.js — allapot, rajzolas, navigacio, export */
+(function () {
+  'use strict';
+
+  var STORE = 'spiral-logo-builder/v1';
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var sheet = document.getElementById('sheet');
+  var chips = document.getElementById('chips');
+  var gridCats = document.getElementById('gridCats');
+  var presetsBox = document.getElementById('presets');
+  var browse = document.getElementById('browse');
+  var editor = document.getElementById('editor');
+  var edBody = document.getElementById('edBody');
+  var edTitle = document.getElementById('edTitle');
+  var toastEl = document.getElementById('toast');
+
+  var P = Params.defaults();
+  var cache = null;          // { paths, key }
+  var undoStack = [];
+  var editSnapshot = null;
+  var editCat = null;
+  var reserved = 0, reservedTarget = 0, animating = false;
+  var exportOpts = { size: 1024, transparent: false };
+
+  /* ------------------------------------------------------------- allapot */
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return;
+      var o = JSON.parse(raw);
+      for (var k in P) if (P.hasOwnProperty(k) && o[k] !== undefined) P[k] = o[k];
+    } catch (e) { /* elso indulas */ }
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(P)); } catch (e) {}
+  }
+  function snapshot() { return JSON.parse(JSON.stringify(P)); }
+  function pushUndo() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 40) undoStack.shift();
+    document.getElementById('btnUndo').disabled = false;
+  }
+  function applyAll(o) {
+    for (var k in P) if (P.hasOwnProperty(k) && o[k] !== undefined) P[k] = o[k];
+    cache = null;
+    syncEditor();
+    refreshAllTiles();
+    draw();
+    save();
+  }
+
+  /* -------------------------------------------------------------- rajzolas */
+  function geomKey() {
+    var s = '';
+    for (var k in P) if (P.hasOwnProperty(k) && k !== 'bg' && k !== 'fg') s += k + ':' + P[k] + ';';
+    return s;
+  }
+
+  function paths() {
+    var key = geomKey();
+    if (!cache || cache.key !== key) cache = { key: key, paths: Geometry.generate(P).paths };
+    return cache.paths;
+  }
+
+  function sizeCanvas() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var w = window.innerWidth, h = window.innerHeight;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    cv.style.width = w + 'px';
+    cv.style.height = h + 'px';
+    cv._dpr = dpr; cv._w = w; cv._h = h;
+  }
+
+  function draw() {
+    var w = cv._w, h = cv._h;
+    var avail = Math.max(160, h - reserved);
+    var side = Math.min(w * 0.9, avail * 0.86);
+    var fit = side / Math.min(w, h);
+    var offsetY = (avail / 2) - (h / 2);
+    Render.drawCanvas(ctx, paths(), {
+      width: w, height: h, dpr: cv._dpr,
+      bg: P.bg, fg: P.fg, fit: fit, offsetY: offsetY
+    });
+    document.body.dataset.ui = Exporters.luminance(P.bg) > 0.55 ? 'light' : 'dark';
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', P.bg);
+  }
+
+  var pending = false;
+  function scheduleDraw() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; draw(); });
+  }
+
+  /* a lap magassaganak valtozasat simitva koveti a forma pozicioja */
+  function setReserved(px) {
+    reservedTarget = px;
+    if (animating) return;
+    animating = true;
+    (function step() {
+      reserved += (reservedTarget - reserved) * 0.22;
+      if (Math.abs(reservedTarget - reserved) < 0.6) { reserved = reservedTarget; animating = false; }
+      draw();
+      if (animating) requestAnimationFrame(step);
+    })();
+  }
+
+  function syncReserved() {
+    var st = sheet.dataset.state;
+    var top = sheet.offsetHeight;
+    setReserved(st === 'open' ? Math.min(top, window.innerHeight * 0.5) : top);
+  }
+
+  /* ------------------------------------------------------------ navigacio */
+  function setState(s) {
+    sheet.dataset.state = s;
+    if (s !== 'editor') {
+      editor.hidden = true;
+      browse.hidden = false;
+      editCat = null;
+    }
+    setTimeout(syncReserved, 30);
+    setTimeout(syncReserved, 420);
+  }
+
+  function openEditor(catId) {
+    var cat = null;
+    Params.CATEGORIES.forEach(function (c) { if (c.id === catId) cat = c; });
+    if (!cat) return;
+
+    editSnapshot = snapshot();
+    editCat = cat;
+    edTitle.textContent = cat.label;
+    edBody.innerHTML = '';
+    edBody._ctls = [];
+
+    cat.params.forEach(function (key) {
+      var c = UI.buildControl(key, P, onParamChange);
+      edBody.appendChild(c);
+      edBody._ctls.push(c);
+    });
+
+    if (cat.id === 'colour') edBody.appendChild(buildPalettes());
+
+    browse.hidden = true;
+    editor.hidden = false;
+
+    // A meresek szinkron tortennek: az offsetHeight/scrollHeight olvasasa
+    // maga kenyszeriti ki a layoutot, igy a lap egybol a vegleges magassagra
+    // nyilik — nincs egy kepkockanyi ugras.
+    edBody._ctls.forEach(function (c) { if (c._afterMount) c._afterMount(); });
+    var head = editor.querySelector('.ed-head');
+    // edBody flex:1, ezert a scrollHeight-ja a kiosztott helyet tukrozne;
+    // a tenyleges tartalom a gyermekek magassaganak osszege.
+    var contentH = 0;
+    for (var i = 0; i < edBody.children.length; i++) contentH += edBody.children[i].offsetHeight;
+    var wanted = 26 + head.offsetHeight +
+                 Math.min(contentH + 22, window.innerHeight * 0.46);
+    document.documentElement.style.setProperty('--editor-h', Math.round(wanted) + 'px');
+    sheet.dataset.state = 'editor';
+    setTimeout(syncReserved, 30);
+    setTimeout(syncReserved, 420);
+  }
+
+  function closeEditor(revert) {
+    if (editSnapshot) {
+      if (revert) {
+        for (var k in P) if (P.hasOwnProperty(k)) P[k] = editSnapshot[k];
+        cache = null;
+        draw();
+      } else if (JSON.stringify(editSnapshot) !== JSON.stringify(P)) {
+        // az editorban tortent valtoztatas egyetlen visszavonhato lepes
+        undoStack.push(editSnapshot);
+        if (undoStack.length > 40) undoStack.shift();
+        document.getElementById('btnUndo').disabled = false;
+      }
+      save();
+    }
+    editSnapshot = null;
+    refreshAllTiles();
+    setState('peek');
+  }
+
+  function onParamChange(key, value, live) {
+    if (!live && editSnapshot === null) pushUndo();
+    P[key] = value;
+    cache = null;
+    scheduleDraw();
+    if (!live) save();
+    if (key === 'shape' || key === 'bg' || key === 'fg') refreshAllTiles();
+  }
+
+  function syncEditor() {
+    if (!edBody._ctls) return;
+    edBody._ctls.forEach(function (c) { if (c._sync) c._sync(P); });
+  }
+
+  function refreshAllTiles() {
+    UI.refreshTiles(chips, P);
+    UI.refreshTiles(gridCats, P);
+  }
+
+  /* -------------------------------------------------------------- palettak */
+  function buildPalettes() {
+    var wrap = UI.el('div', 'ctl');
+    var row = UI.el('div', 'palettes');
+    Params.PALETTES.forEach(function (pair) {
+      var b = UI.el('button', 'pal', '<i style="background:' + pair[0] + '"></i><i style="background:' + pair[1] + '"></i>');
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        P.bg = pair[0]; P.fg = pair[1];
+        syncEditor(); refreshAllTiles(); scheduleDraw(); save();
+      });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+
+    var sw = UI.el('button', 'btn', 'színek cseréje');
+    sw.type = 'button';
+    sw.style.marginTop = '14px';
+    sw.addEventListener('click', function () {
+      var t = P.bg; P.bg = P.fg; P.fg = t;
+      syncEditor(); refreshAllTiles(); scheduleDraw(); save();
+    });
+    wrap.appendChild(sw);
+    return wrap;
+  }
+
+  /* --------------------------------------------------------------- presets */
+  var presetsBuilt = false;
+  function buildPresets() {
+    if (presetsBuilt) return;
+    presetsBuilt = true;
+    Params.PRESETS.forEach(function (pr) {
+      var b = UI.el('button', 'preset');
+      b.type = 'button';
+      var c = document.createElement('canvas');
+      var S = 136;
+      c.width = S; c.height = S;
+      var full = Params.defaults();
+      for (var k in pr.p) if (pr.p.hasOwnProperty(k)) full[k] = pr.p[k];
+      var pp = Geometry.generate(full).paths;
+      Render.drawCanvas(c.getContext('2d'), pp, {
+        width: S, height: S, dpr: 1, bg: full.bg, fg: full.fg, fit: 0.92
+      });
+      b.appendChild(c);
+      b.appendChild(document.createTextNode(pr.name));
+      b.addEventListener('click', function () {
+        pushUndo();
+        applyAll(full);
+        toast(pr.name);
+      });
+      presetsBox.appendChild(b);
+    });
+  }
+
+  /* -------------------------------------------------------------- shuffle */
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function rr(a, b, step) {
+    var v = a + Math.random() * (b - a);
+    return step ? Math.round(v / step) * step : v;
+  }
+
+  function shuffle() {
+    pushUndo();
+    var base = pick(Params.PRESETS);
+    var n = {};
+    for (var k in base.p) if (base.p.hasOwnProperty(k)) n[k] = base.p[k];
+
+    n.shape = pick(Geometry.SHAPES);
+    n.mode = Math.random() < 0.72 ? 'spiral' : pick(['rings', 'phyllo']);
+    n.strands = Math.round(rr(8, 56, 1));
+    n.steps = n.mode === 'phyllo' ? Math.round(rr(6, 22, 1)) : Math.round(rr(1, 18, 1));
+    n.twist = Math.random() < 0.25 ? 0 : rr(-1.6, 1.8, 0.01);
+    n.spacing = rr(0.6, 1.8, 0.02);
+    n.scale = Math.round(rr(45, 165, 1));
+    n.ratio = Math.random() < 0.5 ? 1 : rr(0.4, 3.6, 0.05);
+    n.chaos = Math.random() < 0.45 ? Math.round(rr(10, 75, 1)) : 0;
+    n.symOrder = pick([1, 1, 2, 3, 4, 5, 6, 8]);
+    n.seed = Math.floor(Math.random() * 99999);
+    n.rInner = Math.round(rr(0, 55, 1));
+    n.rOuter = Math.round(rr(88, 100, 1));
+    n.rampMode = pick(Geometry.RAMP_MODES);
+    n.rampAmount = Math.round(rr(25, 85, 1));
+    n.warp = Math.random() < 0.4 ? rr(0.2, 0.85, 0.01) : 0;
+    n.lobes = Math.random() < 0.45 ? Math.round(rr(3, 14, 1)) : 0;
+    n.petalAmp = Math.round(rr(-30, 30, 1));
+    n.petalPhase = Math.round(rr(0, 360, 1));
+    n.orient = pick(Geometry.ORIENTS);
+    n.spinRamp = Math.round(rr(-360, 360, 5));
+
+    if (Math.random() < 0.6) {
+      var pal = pick(Params.PALETTES);
+      n.bg = pal[0]; n.fg = pal[1];
+    } else { n.bg = P.bg; n.fg = P.fg; }
+
+    applyAll(n);
+  }
+
+  /* --------------------------------------------------------------- export */
+  function stamp() {
+    var d = new Date();
+    function p(x) { return (x < 10 ? '0' : '') + x; }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  function deliver(blob, name, mime) {
+    if (Exporters.canShareFiles()) {
+      Exporters.shareFile(blob, name, mime).then(function () {
+        toast('megosztva: ' + name);
+      }).catch(function (e) {
+        if (e && e.name === 'AbortError') return;
+        Exporters.download(blob, name);
+        toast(name);
+      });
+    } else {
+      Exporters.download(blob, name);
+      toast(name);
+    }
+  }
+
+  function doExport(kind) {
+    var pp = paths();
+    var o = { bg: P.bg, fg: P.fg, size: exportOpts.size, transparent: exportOpts.transparent };
+    var name = 'spiral-' + stamp();
+    if (kind === 'svg') {
+      var svg = Exporters.toSVG(pp, o);
+      deliver(new Blob([svg], { type: 'image/svg+xml' }), name + '.svg', 'image/svg+xml');
+    } else if (kind === 'pdf') {
+      var bytes = Exporters.toPDF(pp, o);
+      deliver(new Blob([bytes], { type: 'application/pdf' }), name + '.pdf', 'application/pdf');
+    } else {
+      Exporters.toPNG(pp, o).then(function (b) { deliver(b, name + '.png', 'image/png'); });
+    }
+    closeModal();
+  }
+
+  var modal = document.getElementById('exportModal');
+  function openModal() {
+    modal.setAttribute('open', '');
+    syncSegs('expSize', String(exportOpts.size));
+    syncSegs('expBg', exportOpts.transparent ? '1' : '0');
+  }
+  function closeModal() { modal.removeAttribute('open'); }
+
+  function syncSegs(id, v) {
+    var box = document.getElementById(id);
+    box.querySelectorAll('.seg').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    });
+  }
+
+  /* ---------------------------------------------------------------- toast */
+  var toastT = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { toastEl.classList.remove('show'); }, 2100);
+  }
+
+  /* ----------------------------------------------------------------- init */
+  function init() {
+    load();
+    sizeCanvas();
+
+    Params.CATEGORIES.forEach(function (c) {
+      chips.appendChild(UI.makeTile(c, P, openEditor));
+      gridCats.appendChild(UI.makeTile(c, P, openEditor));
+    });
+
+    UI.initSheet(sheet, {
+      setState: setState,
+      onTapGrabber: function () {
+        setState(sheet.dataset.state === 'open' ? 'peek' : 'open');
+        if (sheet.dataset.state === 'open') buildPresets();
+      }
+    });
+
+    document.getElementById('edCancel').addEventListener('click', function () { closeEditor(true); });
+    document.getElementById('edOk').addEventListener('click', function () { closeEditor(false); });
+    document.getElementById('btnShuffle').addEventListener('click', shuffle);
+    document.getElementById('btnExport').addEventListener('click', openModal);
+    document.getElementById('btnExport2').addEventListener('click', openModal);
+    document.getElementById('btnReset').addEventListener('click', function () {
+      pushUndo(); applyAll(Params.defaults()); toast('alaphelyzet visszaállítva');
+    });
+    document.getElementById('btnUndo').addEventListener('click', function () {
+      if (!undoStack.length) return;
+      applyAll(undoStack.pop());
+      document.getElementById('btnUndo').disabled = undoStack.length === 0;
+    });
+    document.getElementById('btnUndo').disabled = true;
+
+    modal.querySelectorAll('[data-close]').forEach(function (n) {
+      n.addEventListener('click', closeModal);
+    });
+    document.getElementById('expSize').addEventListener('click', function (e) {
+      var b = e.target.closest('.seg'); if (!b) return;
+      exportOpts.size = parseInt(b.dataset.v, 10);
+      syncSegs('expSize', b.dataset.v);
+    });
+    document.getElementById('expBg').addEventListener('click', function (e) {
+      var b = e.target.closest('.seg'); if (!b) return;
+      exportOpts.transparent = b.dataset.v === '1';
+      syncSegs('expBg', b.dataset.v);
+    });
+    document.getElementById('expSvg').addEventListener('click', function () { doExport('svg'); });
+    document.getElementById('expPdf').addEventListener('click', function () { doExport('pdf'); });
+    document.getElementById('expPng').addEventListener('click', function () { doExport('png'); });
+
+    // a vasznon tapolva a lap visszaugrik alaphelyzetbe
+    cv.addEventListener('click', function () {
+      if (sheet.dataset.state === 'open') setState('peek');
+    });
+
+    // felfele swipe barhonnan a lapon
+    var sy = 0;
+    sheet.addEventListener('touchstart', function (e) { sy = e.touches[0].clientY; }, { passive: true });
+    sheet.addEventListener('touchend', function (e) {
+      var dy = sy - e.changedTouches[0].clientY;
+      if (dy > 70 && sheet.dataset.state === 'peek' && !e.target.closest('.carousel,.palettes,#chips')) {
+        setState('open'); buildPresets();
+      }
+    }, { passive: true });
+
+    window.addEventListener('resize', function () {
+      sizeCanvas(); syncReserved(); draw();
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { sizeCanvas(); syncReserved(); draw(); }, 220);
+    });
+
+    reserved = reservedTarget = sheet.offsetHeight;
+    draw();
+    syncReserved();
+
+    // (single-file build: nincs service worker)
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else { init(); }
+})();
+
+</script>
+</body>
+</html>

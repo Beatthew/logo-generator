@@ -1,0 +1,7 @@
+# fejlesztoi ellenorzeshez mentett kepek
+.preview/
+
+# rendszer
+Thumbs.db
+.DS_Store
+node_modules/
