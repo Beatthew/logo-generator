@@ -5,3 +5,12 @@
 Thumbs.db
 .DS_Store
 node_modules/
+
+# a tesztek soran mentett exportok
+/spiral-*.png
+/spiral-*.svg
+/spiral-*.pdf
+
+# python
+__pycache__/
+*.pyc

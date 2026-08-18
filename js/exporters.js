@@ -33,7 +33,14 @@
     if (!opts.transparent) {
       s += '  <rect width="' + ART + '" height="' + ART + '" fill="' + opts.bg + '"/>\n';
     }
-    s += '  <path fill="' + opts.fg + '" fill-rule="nonzero" d="' + d + '"/>\n</svg>\n';
+    var g0 = '', g1 = '';
+    if (opts.turn) {
+      g0 = '  <g transform="rotate(' + global.Render.num(opts.turn) + ' ' +
+           (ART / 2) + ' ' + (ART / 2) + ')">\n';
+      g1 = '  </g>\n';
+    }
+    s += g0 + '  <path fill="' + opts.fg + '" fill-rule="nonzero" d="' + d + '"/>\n' +
+         g1 + '</svg>\n';
     return s;
   }
 
@@ -62,6 +69,15 @@
     }
     // artboard -> PDF: skalazas + y tukrozes (a PDF origoja bal alul van)
     cs.push('q ' + k.toFixed(6) + ' 0 0 ' + (-k).toFixed(6) + ' 0 ' + pt + ' cm');
+    if (opts.turn) {
+      // az artboard kozeppontja koruli elfordulas; a fenti tukrozes miatt
+      // ugyanaz a szog ugyanazt az iranyt adja, mint a vasznon
+      var a = opts.turn * Math.PI / 180;
+      var co = Math.cos(a).toFixed(6), si = Math.sin(a).toFixed(6);
+      cs.push('1 0 0 1 ' + (ART / 2) + ' ' + (ART / 2) + ' cm');
+      cs.push(co + ' ' + si + ' ' + (-Math.sin(a)).toFixed(6) + ' ' + co + ' 0 0 cm');
+      cs.push('1 0 0 1 ' + (-ART / 2) + ' ' + (-ART / 2) + ' cm');
+    }
     cs.push(pdfColor(opts.fg) + ' rg');
     for (var i = 0; i < paths.length; i++) pathToPDF(paths[i], cs);
     cs.push('f');
@@ -142,17 +158,72 @@
     }, 4000);
   }
 
-  /* iOS-en a letoltes gyakran nem indul el — ott a megosztas-lap a jaratos ut. */
-  function canShareFiles() {
-    return !!(navigator.canShare && navigator.share);
+  /* Tud-e a bongeszo EZT a fajlt megosztani? A puszta navigator.share letezese
+     nem eleg — a canShare-t a konkret fajlra kell kerdezni. */
+  function canShareFile(blob, filename, mime) {
+    if (!navigator.canShare || !navigator.share || typeof File !== 'function') return false;
+    try {
+      return navigator.canShare({ files: [new File([blob], filename, { type: mime })] });
+    } catch (e) {
+      return false;
+    }
   }
 
   function shareFile(blob, filename, mime) {
     var file = new File([blob], filename, { type: mime });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      return navigator.share({ files: [file], title: filename });
+    return navigator.share({ files: [file], title: filename });
+  }
+
+  function pickerTypes(mime, ext) {
+    var accept = {};
+    accept[mime] = ['.' + ext];
+    return [{ description: ext.toUpperCase() + ' fájl', accept: accept }];
+  }
+
+  /* Egysegesitett mentes, harom szinten:
+       1. showSaveFilePicker — a rendszer "Mentés másként" ablaka, a felhasznalo
+          maga valaszt mappat (asztali Chrome / Edge)
+       2. navigator.share fajllal — mobilon innen megy a "Mentés a Fájlokba"
+       3. <a download> — a bongeszo Letoltesek mappaja
+
+     `source` lehet kesz Blob vagy Blob-ot ado Promise. A picker meg a kattintas
+     gesztusa alatt nyilik meg, ezert a lassabb blob-keszites (PNG ~1 mp) utana
+     is johet — igy nem vesz el a felhasznaloi gesztus. */
+  function saveFile(source, filename, mime) {
+    var ext = filename.split('.').pop();
+
+    if (window.showSaveFilePicker) {
+      return window.showSaveFilePicker({
+        suggestedName: filename,
+        types: pickerTypes(mime, ext)
+      }).then(function (handle) {
+        return Promise.resolve(source).then(function (blob) {
+          return handle.createWritable().then(function (w) {
+            return Promise.resolve(w.write(blob)).then(function () { return w.close(); });
+          });
+        }).then(function () { return { how: 'mentve', name: filename }; });
+      }, function (e) {
+        if (e && e.name === 'AbortError') return { how: 'megszakitva', name: filename };
+        return viaShareOrDownload(source, filename, mime);   // pl. megtagadott engedely
+      });
     }
-    return Promise.reject(new Error('share-unsupported'));
+    return viaShareOrDownload(source, filename, mime);
+  }
+
+  function viaShareOrDownload(source, filename, mime) {
+    return Promise.resolve(source).then(function (blob) {
+      if (canShareFile(blob, filename, mime)) {
+        return shareFile(blob, filename, mime).then(
+          function () { return { how: 'megosztva', name: filename }; },
+          function (e) {
+            if (e && e.name === 'AbortError') return { how: 'megszakitva', name: filename };
+            download(blob, filename);            // pl. lejart felhasznaloi geszus
+            return { how: 'letoltve', name: filename };
+          });
+      }
+      download(blob, filename);
+      return { how: 'letoltve', name: filename };
+    });
   }
 
   global.Exporters = {
@@ -160,8 +231,9 @@
     toPDF: toPDF,
     toPNG: toPNG,
     download: download,
+    saveFile: saveFile,
     shareFile: shareFile,
-    canShareFiles: canShareFiles,
+    canShareFile: canShareFile,
     luminance: luminance,
     hexToRgb: hexToRgb
   };

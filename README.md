@@ -68,6 +68,42 @@ kapja meg — az export ezért pixelre egyezik azzal, amit a képernyőn látsz.
 
 ---
 
+## Gesztusok a vásznon
+
+A csúszkák mellett a forma közvetlenül is fogható. A vászon bármikor
+érzékeny, a panel állapotától függetlenül:
+
+| gesztus | mit csinál |
+|---|---|
+| **egy ujjal körkörös húzás** | az egész ábra forgatása (`állás`), felengedés után lendülettel — egy közepes pöccintés kb. 6 mp alatt cseng le, közben másfél fordulatot tesz |
+| **két ujjal csavarás** | `csavarás` — egy teljes körbeforgatás egy fordulatnyi twistet ad |
+| **két ujjal csípés** | `szálak` — a szálak száma az ujjak távolságának arányában nő vagy csökken |
+
+Új érintés azonnal megfogja a pörgő ábrát. A kétujjas állítás egyetlen
+visszavonható lépés, a pörgetés viszont nem szemeteli az előzményeket.
+
+A pörgetés csak rajzolási transzformációt mozgat — az `állás` nincs benne a
+geometria gyorsítótár-kulcsában, ezért képkockánként nem számolódnak újra a
+path-ok. Az exportba viszont belekerül: az SVG `rotate()` transzformmal, a PDF
+egy `cm` mátrixszal kapja meg.
+
+---
+
+## Mentés
+
+Az export három szinten próbálkozik, mindig a legjobb elérhetővel:
+
+1. **`showSaveFilePicker`** — a rendszer „Mentés másként" ablaka, saját
+   mappaválasztással (asztali Chrome / Edge)
+2. **`navigator.share`** fájllal — telefonon innen megy a „Mentés a Fájlokba"
+3. **`<a download>`** — a böngésző Letöltések mappája
+
+A mentőablak még a koppintás gesztusa alatt nyílik meg, és a lassabb
+PNG-kódolás (~1 mp) csak utána fut le — így nem vész el a felhasználói
+gesztus, ami korábban a mobilos mentést megbuktatta.
+
+---
+
 ## Fájlok
 
 ```

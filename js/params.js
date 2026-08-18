@@ -56,6 +56,8 @@
     petalPhase:{ type: 'range', label: 'fázis', def: 0, min: 0, max: 360, step: 1, unit: '°' },
 
     /* --- forgatás --- */
+    turn:      { type: 'range', label: 'állás', def: 0, min: 0, max: 360, step: 1, unit: '°',
+                 hint: 'a teljes ábra elfordulása — a vásznon egy ujjal is pörgethető' },
     orient:    { type: 'option', label: 'igazítás', def: 'tangent',
                  options: [['tangent', 'érintő'], ['radial', 'sugár'],
                            ['fixed', 'fix'], ['spiral', 'sodródó']] },
@@ -88,7 +90,7 @@
     { id: 'ramp',     label: 'méretgörbe',  params: ['rampMode', 'rampAmount'] },
     { id: 'warp',     label: 'domborítás',  params: ['warp', 'warpSize'] },
     { id: 'petal',    label: 'szirmok',     params: ['lobes', 'petalAmp', 'petalPhase'] },
-    { id: 'rotate',   label: 'forgatás',    params: ['orient', 'spin', 'spinRamp'] }
+    { id: 'rotate',   label: 'forgatás',    params: ['turn', 'orient', 'spin', 'spinRamp'] }
   ];
 
   var PALETTES = [

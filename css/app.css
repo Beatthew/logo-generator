@@ -46,7 +46,30 @@ body {
   width: 100%;
   height: 100%;
   display: block;
+  /* a bongeszo ne vigye el a huzast gorgetesre/zoomra: a gesztusok a mieink */
+  touch-action: none;
 }
+
+/* gesztus kozbeni ertekkijelzo */
+#hud {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + 62px);
+  transform: translate(-50%, -6px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--ui-btn-bg, rgba(255, 255, 255, .10));
+  color: var(--ui-btn-fg, #f2f2f0);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s, transform .18s;
+  z-index: 15;
+}
+#hud.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ----------------------------------------------------------------- topbar */
 #topbar {

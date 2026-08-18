@@ -43,6 +43,13 @@
     var k = side / ART;
     ctx.translate((W - side) / 2, (H - side) / 2 + (opts.offsetY || 0));
     ctx.scale(k, k);
+    // A teljes abra elfordulasa rajzolasi transzformacio, nem geometria —
+    // igy a porgetes nem generalja ujra a path-okat minden kepkockan.
+    if (opts.turn) {
+      ctx.translate(ART / 2, ART / 2);
+      ctx.rotate(opts.turn * Math.PI / 180);
+      ctx.translate(-ART / 2, -ART / 2);
+    }
 
     ctx.fillStyle = opts.fg;
     ctx.beginPath();

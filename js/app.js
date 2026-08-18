@@ -37,10 +37,17 @@
     try { localStorage.setItem(STORE, JSON.stringify(P)); } catch (e) {}
   }
   function snapshot() { return JSON.parse(JSON.stringify(P)); }
-  function pushUndo() {
-    undoStack.push(snapshot());
+  function pushUndoState(st) {
+    undoStack.push(st);
     if (undoStack.length > 40) undoStack.shift();
     document.getElementById('btnUndo').disabled = false;
+  }
+  function pushUndo() { pushUndoState(snapshot()); }
+
+  var saveT = 0;
+  function saveSoon() {
+    clearTimeout(saveT);
+    saveT = setTimeout(save, 400);
   }
   function applyAll(o) {
     for (var k in P) if (P.hasOwnProperty(k) && o[k] !== undefined) P[k] = o[k];
@@ -52,9 +59,16 @@
   }
 
   /* -------------------------------------------------------------- rajzolas */
+  /* A szinek es az abra allasa nem befolyasolja a geometriat: mindketto
+     rajzolaskor dol el, ezert nem szerepelnek a cache kulcsban — igy a
+     porgetes es a szinvaltas nem generalja ujra a path-okat. */
   function geomKey() {
     var s = '';
-    for (var k in P) if (P.hasOwnProperty(k) && k !== 'bg' && k !== 'fg') s += k + ':' + P[k] + ';';
+    for (var k in P) {
+      if (P.hasOwnProperty(k) && k !== 'bg' && k !== 'fg' && k !== 'turn') {
+        s += k + ':' + P[k] + ';';
+      }
+    }
     return s;
   }
 
@@ -82,7 +96,7 @@
     var offsetY = (avail / 2) - (h / 2);
     Render.drawCanvas(ctx, paths(), {
       width: w, height: h, dpr: cv._dpr,
-      bg: P.bg, fg: P.fg, fit: fit, offsetY: offsetY
+      bg: P.bg, fg: P.fg, fit: fit, offsetY: offsetY, turn: P.turn
     });
     document.body.dataset.ui = Exporters.luminance(P.bg) > 0.55 ? 'light' : 'dark';
     document.querySelector('meta[name="theme-color"]').setAttribute('content', P.bg);
@@ -244,7 +258,7 @@
       for (var k in pr.p) if (pr.p.hasOwnProperty(k)) full[k] = pr.p[k];
       var pp = Geometry.generate(full).paths;
       Render.drawCanvas(c.getContext('2d'), pp, {
-        width: S, height: S, dpr: 1, bg: full.bg, fg: full.fg, fit: 0.92
+        width: S, height: S, dpr: 1, bg: full.bg, fg: full.fg, fit: 0.92, turn: full.turn
       });
       b.appendChild(c);
       b.appendChild(document.createTextNode(pr.name));
@@ -308,25 +322,29 @@
            p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
   }
 
-  function deliver(blob, name, mime) {
-    if (Exporters.canShareFiles()) {
-      Exporters.shareFile(blob, name, mime).then(function () {
-        toast('megosztva: ' + name);
-      }).catch(function (e) {
-        if (e && e.name === 'AbortError') return;
-        Exporters.download(blob, name);
-        toast(name);
-      });
-    } else {
-      Exporters.download(blob, name);
-      toast(name);
-    }
+  var SAID = {
+    mentve: 'elmentve: ',
+    megosztva: 'megosztva: ',
+    letoltve: 'letöltve: ',
+    megszakitva: 'mentés megszakítva'
+  };
+
+  function deliver(source, name, mime) {
+    // A saveFile-t szinkron hivjuk a kattintasbol, hogy a rendszer
+    // mentesi ablaka meg a felhasznaloi gesztus alatt nyiljon meg.
+    Exporters.saveFile(source, name, mime).then(function (r) {
+      toast(r.how === 'megszakitva' ? SAID.megszakitva : SAID[r.how] + r.name);
+    }, function (e) {
+      toast('a mentés nem sikerült: ' + (e && e.message ? e.message : e));
+    });
   }
 
   function doExport(kind) {
     var pp = paths();
-    var o = { bg: P.bg, fg: P.fg, size: exportOpts.size, transparent: exportOpts.transparent };
+    var o = { bg: P.bg, fg: P.fg, size: exportOpts.size,
+              transparent: exportOpts.transparent, turn: P.turn };
     var name = 'spiral-' + stamp();
+    closeModal();
     if (kind === 'svg') {
       var svg = Exporters.toSVG(pp, o);
       deliver(new Blob([svg], { type: 'image/svg+xml' }), name + '.svg', 'image/svg+xml');
@@ -334,9 +352,11 @@
       var bytes = Exporters.toPDF(pp, o);
       deliver(new Blob([bytes], { type: 'application/pdf' }), name + '.pdf', 'application/pdf');
     } else {
-      Exporters.toPNG(pp, o).then(function (b) { deliver(b, name + '.png', 'image/png'); });
+      // a PNG kodolas ~1 mp; a Promise-t adjuk at, hogy a mentesi ablak
+      // azonnal, meg a gesztus alatt megnyilhasson
+      toast('png készül…');
+      deliver(Exporters.toPNG(pp, o), name + '.png', 'image/png');
     }
-    closeModal();
   }
 
   var modal = document.getElementById('exportModal');
@@ -352,6 +372,176 @@
     box.querySelectorAll('.seg').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.v === v));
     });
+  }
+
+  /* ------------------------------------------------------------ gesztusok
+     A vasznon barmikor, a lap allapotatol fuggetlenul:
+       egy ujj  — az egesz abra porgetese, felengedes utan lendulettel
+       ket ujj  — csavaras (elforditas) es a szalak szama (csipes)
+     A porgetes csak rajzolasi transzformaciot mozgat, ezert a geometria
+     nem szamolodik ujra kepkockankent. */
+  var TAU = Math.PI * 2;
+  var SPIN_FRICTION = 0.988;     // kepkockankent 60 fps-en — hosszu lecsenges
+  var SPIN_MIN = 0.00006;        // rad/ms — ez alatt mar allonak latszik
+  var TWIST_PER_TURN = 1.0;      // egy teljes koru csavaras ennyi fordulat
+  var STALE_MS = 120;            // ennel regebbi mozgasbol nincs lendulet
+
+  var G = { pts: {}, n: 0, mode: null, moved: false, snap: null,
+            lastAng: 0, lastT: 0, prevAng: 0, accAng: 0,
+            baseDist: 0, baseTwist: 0, baseStrands: 0,
+            omega: 0, spinning: false, lastFrame: 0 };
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function wrap360(a) { a %= 360; return a < 0 ? a + 360 : a; }
+  function norm(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+
+  /* Az abra kozeppontja a vasznon — ugyanaz, amit a draw() hasznal. */
+  function formCenter() {
+    var avail = Math.max(160, cv._h - reserved);
+    return { x: cv._w / 2, y: avail / 2 };
+  }
+  function angleAt(x, y) {
+    var c = formCenter();
+    return Math.atan2(y - c.y, x - c.x);
+  }
+  function twoFinger() {
+    var ids = Object.keys(G.pts);
+    var a = G.pts[ids[0]], b = G.pts[ids[1]];
+    var dx = b.x - a.x, dy = b.y - a.y;
+    return { ang: Math.atan2(dy, dx), dist: Math.sqrt(dx * dx + dy * dy) };
+  }
+
+  var hudEl, hudT = 0;
+  function hud(msg) {
+    if (!hudEl) hudEl = document.getElementById('hud');
+    hudEl.textContent = msg;
+    hudEl.classList.add('show');
+    clearTimeout(hudT);
+  }
+  function hudOff(delay) {
+    if (!hudEl) return;
+    clearTimeout(hudT);
+    hudT = setTimeout(function () { hudEl.classList.remove('show'); }, delay || 700);
+  }
+
+  function stopSpin() { G.spinning = false; G.omega = 0; }
+
+  function spinStep() {
+    if (!G.spinning) return;
+    var now = performance.now();
+    var dt = Math.min(now - G.lastFrame, 48);
+    G.lastFrame = now;
+    P.turn = wrap360(P.turn + G.omega * dt * 180 / Math.PI);
+    G.omega *= Math.pow(SPIN_FRICTION, dt / 16.667);
+    draw();
+    if (Math.abs(G.omega) < SPIN_MIN) {
+      G.spinning = false;
+      refreshAllTiles();
+      saveSoon();
+      return;
+    }
+    requestAnimationFrame(spinStep);
+  }
+
+  function onDown(e) {
+    // Ha ez az elso ujj, akkor elotte nem lehet aktiv erintes. Ha megis
+    // maradt bent pointer (elveszett pointerup — hivas, alkalmazasvaltas),
+    // itt takaritjuk ki, kulonben az egy ujjas huzas ket ujjasnak latszana.
+    if (e.isPrimary) G.pts = {};
+    if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+    G.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    G.n = Object.keys(G.pts).length;
+    stopSpin();                                  // uj erintes megfogja az abrat
+    G.moved = false;
+    if (G.n === 1) {
+      G.mode = 'spin';
+      G.lastAng = angleAt(e.clientX, e.clientY);
+      G.lastT = performance.now();
+    } else if (G.n === 2) {
+      G.mode = 'shape';
+      if (!G.snap) G.snap = snapshot();
+      var t = twoFinger();
+      G.prevAng = t.ang;
+      G.accAng = 0;
+      G.baseDist = Math.max(t.dist, 40);
+      G.baseTwist = P.twist;
+      G.baseStrands = P.strands;
+    }
+  }
+
+  function onMove(e) {
+    var p = G.pts[e.pointerId];
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    G.moved = true;
+
+    if (G.mode === 'spin' && G.n === 1) {
+      var a = angleAt(e.clientX, e.clientY);
+      var d = norm(a - G.lastAng);
+      var now = performance.now();
+      var dt = Math.max(now - G.lastT, 1);
+      P.turn = wrap360(P.turn + d * 180 / Math.PI);
+      G.omega = d / dt;
+      G.lastAng = a;
+      G.lastT = now;
+      hud(Math.round(P.turn) + '°');
+      scheduleDraw();
+    } else if (G.mode === 'shape' && G.n >= 2) {
+      var t = twoFinger();
+      G.accAng += norm(t.ang - G.prevAng);       // korbeforgatas is kovetheto
+      G.prevAng = t.ang;
+      var d0 = Params.DEFS.twist, d1 = Params.DEFS.strands;
+      P.twist = clamp(G.baseTwist + G.accAng / TAU * TWIST_PER_TURN, d0.min, d0.max);
+      P.twist = Math.round(P.twist / d0.step) * d0.step;
+      P.strands = clamp(Math.round(G.baseStrands * t.dist / G.baseDist), d1.min, d1.max);
+      hud('csavarás ' + P.twist.toFixed(2) + '   ·   szálak ' + P.strands);
+      scheduleDraw();
+    }
+  }
+
+  function onUp(e) {
+    if (!G.pts[e.pointerId]) return;
+    delete G.pts[e.pointerId];
+    var was = G.n;
+    G.n = Object.keys(G.pts).length;
+
+    if (was === 1 && G.mode === 'spin') {
+      if (performance.now() - G.lastT > STALE_MS) G.omega = 0;  // megallt a kez
+      if (Math.abs(G.omega) > SPIN_MIN) {
+        G.spinning = true;
+        G.lastFrame = performance.now();
+        requestAnimationFrame(spinStep);
+      } else {
+        refreshAllTiles();
+        saveSoon();
+      }
+      hudOff();
+    }
+
+    if (G.n === 0) {
+      // A snapshot letere dont, nem az aktualis mod: mire az utolso ujj
+      // felkerul, a mod mar visszavaltott porgetesre.
+      if (G.snap) {
+        pushUndoState(G.snap);                   // egyetlen visszavonhato lepes
+        G.snap = null;
+        refreshAllTiles();
+        syncEditor();
+        save();
+      }
+      G.mode = null;
+      hudOff();
+    } else if (G.n === 1) {
+      // egy ujj maradt: valtsunk porgetesre, ugras nelkul
+      var id = Object.keys(G.pts)[0];
+      G.mode = 'spin';
+      G.lastAng = angleAt(G.pts[id].x, G.pts[id].y);
+      G.lastT = performance.now();
+      G.omega = 0;
+    }
   }
 
   /* ---------------------------------------------------------------- toast */
@@ -413,8 +603,21 @@
     document.getElementById('expPdf').addEventListener('click', function () { doExport('pdf'); });
     document.getElementById('expPng').addEventListener('click', function () { doExport('png'); });
 
-    // a vasznon tapolva a lap visszaugrik alaphelyzetbe
+    // gesztusok a vasznon
+    cv.addEventListener('pointerdown', onDown);
+    cv.addEventListener('pointermove', onMove);
+    cv.addEventListener('pointerup', onUp);
+    cv.addEventListener('pointercancel', onUp);
+    // ha az ujj a vasznon kivul (pl. a lap folott) emelkedik fel, a canvas
+    // mar nem kapja meg az esemenyt — ezert az ablakon is figyeljuk
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    // a vasznon tapolva a lap visszaugrik alaphelyzetbe — de csak akkor,
+    // ha tenyleges koppintas volt, nem egy porgetes vegen
     cv.addEventListener('click', function () {
+      if (G.moved) return;
       if (sheet.dataset.state === 'open') setState('peek');
     });
 
@@ -438,6 +641,11 @@
     reserved = reservedTarget = sheet.offsetHeight;
     draw();
     syncReserved();
+
+    // fejlesztoi kapu a gesztusok tesztelesehez — csak helyi kiszolgalon
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      window.__dev = { P: P, G: G, draw: draw, snapshot: snapshot };
+    }
 
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       navigator.serviceWorker.register('sw.js').catch(function () {});
