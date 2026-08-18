@@ -1,9 +1,16 @@
 # spiral — logo builder
 
 Telefonra optimalizált generátor spirális, organikus mintákhoz. A képernyő
-közepén mindig a forma van; minden paraméter egy alulról felhúzható lapon
-(bottom sheet) érhető el, egyszerre egy kategória, hogy azonnal látszódjon,
-mit változtat.
+közepén mindig a forma van.
+
+Alul három fül: **minták · vezérlők · mentettek** — mindegyik saját lapot húz
+elő. A lap bárhol megállítható, és egészen a nav sávig lehúzható, ha csak a
+rajzot akarod látni; a vásznon koppintva is becsukódik. A vezérlők közül egy
+kategóriát választva egyszerre egy paramétercsoport látszik, hogy azonnal
+lásd, mit változtat.
+
+A **mentettek** a böngésződben maradnak meg (fájl nélkül): ami tetszik, egy
+gombbal odakerül, és onnan egy koppintással visszatölthető.
 
 Export: **SVG**, **PDF** (vektoros, külső könyvtár nélkül írva) és **PNG**.
 

@@ -21,7 +21,7 @@
   --line: rgba(255, 255, 255, .10);
   --accent: #e8e8e6;
   --r: 18px;
-  --sheet-peek: 196px;
+  --nav-h: 60px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --ease: cubic-bezier(.32, .72, 0, 1);
@@ -139,7 +139,7 @@ body[data-ui="light"] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--nav-h) + var(--safe-b));
   z-index: 30;
   background: rgba(17, 17, 18, .92);
   backdrop-filter: blur(24px) saturate(150%);
@@ -153,9 +153,9 @@ body[data-ui="light"] {
   will-change: height;
 }
 
-#sheet[data-state="peek"]   { height: calc(var(--sheet-peek) + var(--safe-b)); }
-#sheet[data-state="open"]    { height: calc(76dvh + var(--safe-b)); }
-#sheet[data-state="editor"]  { height: calc(var(--editor-h, 320px) + var(--safe-b)); }
+#sheet[data-state="closed"]  { height: 0; border-top-color: transparent; }
+#sheet[data-state="open"]    { height: var(--sheet-open, 58dvh); }
+#sheet[data-state="editor"]  { height: var(--editor-h, 320px); }
 #sheet.dragging { transition: none; }
 
 #grabber {
@@ -181,18 +181,96 @@ body[data-ui="light"] {
   padding-bottom: var(--safe-b);
 }
 
-/* ------------------------------------------------------------ browse view */
-#browse { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-
-#chips {
+/* ------------------------------------------------------------- nav bar */
+#navbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  height: calc(var(--nav-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
   display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  padding: 2px 16px 18px;
-  scrollbar-width: none;
+  background: rgba(14, 14, 15, .96);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border-top: 1px solid var(--line);
 }
-#chips::-webkit-scrollbar { display: none; }
+
+.nav-item {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: .02em;
+  text-transform: lowercase;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color .18s;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-item svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .18s var(--ease);
+}
+.nav-item[aria-selected="true"] { color: var(--ink); }
+.nav-item[aria-selected="true"] svg { transform: translateY(-1px) scale(1.06); }
+.nav-item:active svg { transform: scale(.88); }
+
+/* -------------------------------------------------------------- nezetek */
+.view {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 16px 24px;
+}
+.view[hidden] { display: none; }
+
+.view-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 14px;
+}
+.view-head > span {
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 0;
+  text-transform: lowercase;
+}
+.link-btn:active { opacity: .6; }
+
+.empty {
+  color: var(--ink-dim);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+  margin: 26px 10px;
+}
 
 .tile {
   flex: 0 0 auto;
@@ -255,22 +333,6 @@ body[data-ui="light"] {
   border: 1px solid rgba(255, 255, 255, .22);
 }
 
-/* rács a kinyitott lapon */
-#grid {
-  padding: 8px 16px 28px;
-  display: none;
-}
-#sheet[data-state="open"] #grid { display: block; }
-#sheet[data-state="open"] #chips { display: none; }
-
-.section-title {
-  font-size: 11px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
-  margin: 4px 0 12px;
-}
-
 .grid-cats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
@@ -280,19 +342,16 @@ body[data-ui="light"] {
 .grid-cats .tile { width: auto; }
 .grid-cats .tile-box { height: 78px; }
 
-#presets {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  margin-bottom: 22px;
-  scrollbar-width: none;
+#presets, #savedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
 }
-#presets::-webkit-scrollbar { display: none; }
 
 .preset {
-  flex: 0 0 auto;
-  width: 84px;
+  position: relative;
+  width: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel-2);
@@ -305,7 +364,27 @@ body[data-ui="light"] {
   transition: transform .12s, border-color .18s;
 }
 .preset:active { transform: scale(.95); }
-.preset canvas { width: 68px; height: 68px; border-radius: 9px; display: block; margin: 0 auto 6px; }
+.preset canvas { width: 100%; height: auto; aspect-ratio: 1; border-radius: 9px; display: block; margin: 0 auto 6px; }
+
+/* mentett elem torlese */
+.del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.del:active { transform: scale(.88); }
 
 .row-actions { display: flex; gap: 10px; padding-bottom: 10px; }
 .btn {
@@ -566,7 +645,7 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 #toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--sheet-peek) + 26px + var(--safe-b));
+  bottom: calc(var(--nav-h) + var(--safe-b) + 22px);
   transform: translate(-50%, 14px);
   background: rgba(30, 30, 32, .96);
   border: 1px solid var(--line);
@@ -583,9 +662,9 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-@media (min-height: 760px) {
-  :root { --sheet-peek: 210px; }
-}
+/* az editor fejleceben a cim ne fusson ki */
+#editor { padding: 0; }
+#edBody { padding-bottom: 22px; }
 
 </style>
 </head>
@@ -609,25 +688,42 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
   </button>
 </header>
 
-<section id="sheet" data-state="peek" aria-label="paraméterek">
+<section id="sheet" data-state="closed" data-tab="controls" aria-label="panel">
   <div id="grabber" role="button" aria-label="panel nyitása és zárása"></div>
   <div id="sheetBody">
 
-    <div id="browse">
-      <div id="chips"></div>
-      <div id="grid">
-        <div class="section-title">minták</div>
-        <div id="presets"></div>
-        <div class="section-title">paraméterek</div>
-        <div class="grid-cats" id="gridCats"></div>
-        <div class="row-actions">
-          <button class="btn" id="btnReset">alaphelyzet</button>
-          <button class="btn primary" id="btnExport2">exportálás</button>
-        </div>
+    <div class="view" id="viewPresets">
+      <div class="view-head">
+        <span>minták</span>
+        <button class="link-btn" id="btnShuffle2">véletlen</button>
+      </div>
+      <div id="presets"></div>
+      <div class="row-actions">
+        <button class="btn" id="btnReset">alaphelyzet</button>
       </div>
     </div>
 
-    <div id="editor" hidden>
+    <div class="view" id="viewControls" hidden>
+      <div class="view-head"><span>vezérlők</span></div>
+      <div class="grid-cats" id="gridCats"></div>
+      <div class="row-actions">
+        <button class="btn" id="btnExport2">exportálás</button>
+      </div>
+    </div>
+
+    <div class="view" id="viewSaved" hidden>
+      <div class="view-head">
+        <span>mentettek</span>
+        <button class="link-btn" id="btnSaveNow">+ a mostani mentése</button>
+      </div>
+      <div id="savedList"></div>
+      <p class="empty" id="savedEmpty" hidden>
+        Még nincs mentve semmi. Ha tetszik egy forma, a fenti gombbal ide teszed —
+        a böngésződben marad meg, fájl nélkül.
+      </p>
+    </div>
+
+    <div class="view" id="editor" hidden>
       <div class="ed-head">
         <button class="ed-btn cancel" id="edCancel" aria-label="mégse">
           <svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg>
@@ -642,6 +738,21 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 
   </div>
 </section>
+
+<nav id="navbar" aria-label="fő navigáció">
+  <button class="nav-item" data-tab="presets" aria-selected="false">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>
+    <span>minták</span>
+  </button>
+  <button class="nav-item" data-tab="controls" aria-selected="false">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="7" cy="18" r="2.2"/></svg>
+    <span>vezérlők</span>
+  </button>
+  <button class="nav-item" data-tab="saved" aria-selected="false">
+    <svg viewBox="0 0 24 24"><path d="M6 3.8h12a1 1 0 0 1 1 1V21l-7-4-7 4V4.8a1 1 0 0 1 1-1z"/></svg>
+    <span>mentettek</span>
+  </button>
+</nav>
 
 <div class="modal" id="exportModal">
   <div class="veil" data-close></div>
@@ -1933,18 +2044,17 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
   }
 
   /* ------------------------------------------------------- bottom sheet */
-  /* A lap magassaga valtozik (nem a transzlacio), igy a tartalom
-     "peek" allapotban is a lathato savban marad. */
+  /* A lap magassaga valtozik (nem a transzlacio). Huzas kozben barhol
+     megallhat: ahol elengedik, ott marad — igy egeszen melyre lecsusztathato,
+     hogy szinte csak a rajz lassodjon. Csak a legalso savban zar be. */
+  var CLOSE_AT = 84;                      // ez alatt bezarul
+
   function initSheet(sheet, opts) {
     var grabber = sheet.querySelector('#grabber');
     var startY = 0, startH = 0, dragging = false, moved = false;
     var lastY = 0, lastT = 0, vel = 0;
 
-    function peekPx() {
-      var s = getComputedStyle(document.documentElement);
-      return parseFloat(s.getPropertyValue('--sheet-peek')) || 196;
-    }
-    function maxH() { return window.innerHeight * 0.76; }
+    function maxH() { return window.innerHeight * 0.78; }
 
     function down(e) {
       dragging = true; moved = false;
@@ -1962,10 +2072,11 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       var now = performance.now();
       if (now - lastT > 8) { vel = (e.clientY - lastY) / (now - lastT); lastY = e.clientY; lastT = now; }
       var h = startH - dy;
-      var lo = peekPx() * 0.72, hi = maxH();
-      if (h < lo) h = lo - Math.pow(lo - h, 0.62);
-      if (h > hi) h = hi + Math.pow(h - hi, 0.62);
+      if (h < 0) h = 0;
+      var hi = maxH();
+      if (h > hi) h = hi + Math.pow(h - hi, 0.6);
       sheet.style.height = h + 'px';
+      opts.onDrag(h);
       e.preventDefault();
     }
     function up() {
@@ -1974,11 +2085,9 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       sheet.classList.remove('dragging');
       var h = sheet.offsetHeight;
       sheet.style.height = '';
-      sheet.classList.remove('dragging');
       if (!moved) { opts.onTapGrabber(); return; }
-      if (vel > 0.75) opts.setState('peek');
-      else if (vel < -0.75) opts.setState('open');
-      else opts.setState(h > (peekPx() + maxH()) / 2 ? 'open' : 'peek');
+      if (h < CLOSE_AT || vel > 1.1) opts.setState('closed');
+      else opts.setHeight(Math.min(h, maxH()));
     }
 
     grabber.addEventListener('pointerdown', down);
@@ -2008,10 +2117,8 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
   var sheet = document.getElementById('sheet');
-  var chips = document.getElementById('chips');
   var gridCats = document.getElementById('gridCats');
   var presetsBox = document.getElementById('presets');
-  var browse = document.getElementById('browse');
   var editor = document.getElementById('editor');
   var edBody = document.getElementById('edBody');
   var edTitle = document.getElementById('edTitle');
@@ -2123,22 +2230,84 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     })();
   }
 
-  function syncReserved() {
-    var st = sheet.dataset.state;
-    var top = sheet.offsetHeight;
-    setReserved(st === 'open' ? Math.min(top, window.innerHeight * 0.5) : top);
+  function navHeight() {
+    var n = document.getElementById('navbar');
+    return n ? n.offsetHeight : 0;
   }
 
-  /* ------------------------------------------------------------ navigacio */
-  function setState(s) {
-    sheet.dataset.state = s;
-    if (s !== 'editor') {
-      editor.hidden = true;
-      browse.hidden = false;
-      editCat = null;
+  /* A rajz a nav sav es a lap folotti savba kerul kozepre. A lap magassagat
+     korlatozzuk, hogy a forma ne szoruljon ossze teljesen. */
+  function syncReserved() {
+    var h = navHeight() + sheet.offsetHeight;
+    setReserved(Math.min(h, window.innerHeight * 0.62));
+  }
+
+  /* ------------------------------------------------------------ navigacio
+     Harom ful (minták · vezérlők · mentettek), mindegyik sajat nezetet
+     hoz a lapra. A lap barmilyen magassagban megallhat, es egeszen a nav
+     savig lehuzhato, hogy csak a rajz maradjon. */
+  var VIEWS = {
+    presets: document.getElementById('viewPresets'),
+    controls: document.getElementById('viewControls'),
+    saved: document.getElementById('viewSaved'),
+    editor: editor
+  };
+  var navItems = [].slice.call(document.querySelectorAll('.nav-item'));
+  var DEFAULT_H = 0;
+
+  function defaultHeight() {
+    if (!DEFAULT_H) DEFAULT_H = Math.round(window.innerHeight * 0.52);
+    return DEFAULT_H;
+  }
+
+  function showView(name) {
+    for (var k in VIEWS) if (VIEWS.hasOwnProperty(k)) VIEWS[k].hidden = (k !== name);
+    if (name !== 'editor') editCat = null;
+  }
+
+  function markNav(tab) {
+    navItems.forEach(function (b) {
+      var on = tab && b.dataset.tab === tab && sheet.dataset.state !== 'closed';
+      b.setAttribute('aria-selected', String(!!on));
+    });
+  }
+
+  /* s: 'closed' | 'open' | 'editor' */
+  function setState(s, tab) {
+    if (s === 'closed') {
+      sheet.dataset.state = 'closed';
+      markNav(null);
+    } else if (s === 'editor') {
+      sheet.dataset.state = 'editor';
+      showView('editor');
+      markNav('controls');
+    } else {
+      if (tab) {
+        sheet.dataset.tab = tab;
+        showView(tab);
+        if (tab === 'presets') buildPresets();
+        if (tab === 'saved') renderSaved();
+      }
+      setSheetHeight(defaultHeight());
+      sheet.dataset.state = 'open';
+      markNav(sheet.dataset.tab);
     }
     setTimeout(syncReserved, 30);
-    setTimeout(syncReserved, 420);
+    setTimeout(syncReserved, 430);
+  }
+
+  function setSheetHeight(px) {
+    document.documentElement.style.setProperty('--sheet-open', Math.round(px) + 'px');
+  }
+
+  /* a nav savra koppintva: ugyanaz a ful bezar, masik ful valt */
+  function onNav(tab) {
+    var open = sheet.dataset.state !== 'closed';
+    if (open && sheet.dataset.tab === tab && sheet.dataset.state !== 'editor') {
+      setState('closed');
+    } else {
+      setState('open', tab);
+    }
   }
 
   function openEditor(catId) {
@@ -2160,8 +2329,7 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 
     if (cat.id === 'colour') edBody.appendChild(buildPalettes());
 
-    browse.hidden = true;
-    editor.hidden = false;
+    showView('editor');
 
     // A meresek szinkron tortennek: az offsetHeight/scrollHeight olvasasa
     // maga kenyszeriti ki a layoutot, igy a lap egybol a vegleges magassagra
@@ -2175,9 +2343,7 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     var wanted = 26 + head.offsetHeight +
                  Math.min(contentH + 22, window.innerHeight * 0.46);
     document.documentElement.style.setProperty('--editor-h', Math.round(wanted) + 'px');
-    sheet.dataset.state = 'editor';
-    setTimeout(syncReserved, 30);
-    setTimeout(syncReserved, 420);
+    setState('editor');
   }
 
   function closeEditor(revert) {
@@ -2196,7 +2362,7 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     }
     editSnapshot = null;
     refreshAllTiles();
-    setState('peek');
+    setState('open', 'controls');       // vissza a vezerlok listajara
   }
 
   function onParamChange(key, value, live) {
@@ -2214,7 +2380,6 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
   }
 
   function refreshAllTiles() {
-    UI.refreshTiles(chips, P);
     UI.refreshTiles(gridCats, P);
   }
 
@@ -2269,6 +2434,82 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
         toast(pr.name);
       });
       presetsBox.appendChild(b);
+    });
+  }
+
+  /* ------------------------------------------------------------ mentettek
+     A kedvencek a bongeszoben maradnak (localStorage), fajl nelkul. Csak a
+     parametereket taroljuk — a kepet mindig ujrarajzoljuk beloluk, igy egy
+     bejegyzes par szaz byte. */
+  var SAVED_KEY = 'spiral-logo-builder/saved';
+  var SAVED_MAX = 60;
+
+  function loadSaved() {
+    try {
+      var a = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function storeSaved(list) {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function saveCurrent() {
+    var list = loadSaved();
+    var params = snapshot();
+    var same = JSON.stringify(params);
+    for (var i = 0; i < list.length; i++) {
+      if (JSON.stringify(list[i].p) === same) { toast('ez már mentve van'); return; }
+    }
+    list.unshift({ id: Date.now(), p: params });
+    if (list.length > SAVED_MAX) list.length = SAVED_MAX;
+    storeSaved(list);
+    renderSaved();
+    toast('elmentve · ' + list.length + ' db');
+  }
+
+  function deleteSaved(id) {
+    var list = loadSaved().filter(function (x) { return x.id !== id; });
+    storeSaved(list);
+    renderSaved();
+  }
+
+  var savedBox = document.getElementById('savedList');
+  var savedEmpty = document.getElementById('savedEmpty');
+
+  function renderSaved() {
+    var list = loadSaved();
+    savedBox.innerHTML = '';
+    savedEmpty.hidden = list.length > 0;
+    list.forEach(function (item) {
+      var b = UI.el('button', 'preset');
+      b.type = 'button';
+      var c = document.createElement('canvas');
+      var S = 136;
+      c.width = S; c.height = S;
+      var full = Params.defaults();
+      for (var k in item.p) if (item.p.hasOwnProperty(k)) full[k] = item.p[k];
+      Render.drawCanvas(c.getContext('2d'), Geometry.generate(full).paths, {
+        width: S, height: S, dpr: 1, bg: full.bg, fg: full.fg, fit: 0.92, turn: full.turn
+      });
+      b.appendChild(c);
+      b.appendChild(document.createTextNode(
+        (Params.SHAPE_LABELS[full.shape] || full.shape) + ' · ' + full.strands));
+      b.addEventListener('click', function () {
+        pushUndo();
+        applyAll(full);
+        toast('betöltve');
+      });
+
+      var del = UI.el('button', 'del', '&times;');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'törlés');
+      del.addEventListener('click', function (e) {
+        e.stopPropagation();
+        deleteSaved(item.id);
+      });
+      b.appendChild(del);
+      savedBox.appendChild(b);
     });
   }
 
@@ -2573,17 +2814,30 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     sizeCanvas();
 
     Params.CATEGORIES.forEach(function (c) {
-      chips.appendChild(UI.makeTile(c, P, openEditor));
       gridCats.appendChild(UI.makeTile(c, P, openEditor));
     });
 
     UI.initSheet(sheet, {
       setState: setState,
+      setHeight: function (h) {          // ahol elengedtek, ott marad
+        setSheetHeight(h);
+        sheet.dataset.state = 'open';
+        markNav(sheet.dataset.tab);
+        setTimeout(syncReserved, 20);
+      },
+      onDrag: function (h) {             // huzas kozben a rajz is koveti
+        setReserved(Math.min(navHeight() + h, window.innerHeight * 0.62));
+      },
       onTapGrabber: function () {
-        setState(sheet.dataset.state === 'open' ? 'peek' : 'open');
-        if (sheet.dataset.state === 'open') buildPresets();
+        setState(sheet.dataset.state === 'closed' ? 'open' : 'closed', sheet.dataset.tab);
       }
     });
+
+    navItems.forEach(function (b) {
+      b.addEventListener('click', function () { onNav(b.dataset.tab); });
+    });
+    document.getElementById('btnSaveNow').addEventListener('click', saveCurrent);
+    document.getElementById('btnShuffle2').addEventListener('click', shuffle);
 
     document.getElementById('edCancel').addEventListener('click', function () { closeEditor(true); });
     document.getElementById('edOk').addEventListener('click', function () { closeEditor(false); });
@@ -2654,18 +2908,8 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     // ha tenyleges koppintas volt, nem egy porgetes vegen
     cv.addEventListener('click', function () {
       if (G.moved) return;
-      if (sheet.dataset.state === 'open') setState('peek');
+      if (sheet.dataset.state !== 'closed') setState('closed');
     });
-
-    // felfele swipe barhonnan a lapon
-    var sy = 0;
-    sheet.addEventListener('touchstart', function (e) { sy = e.touches[0].clientY; }, { passive: true });
-    sheet.addEventListener('touchend', function (e) {
-      var dy = sy - e.changedTouches[0].clientY;
-      if (dy > 70 && sheet.dataset.state === 'peek' && !e.target.closest('.carousel,.palettes,#chips')) {
-        setState('open'); buildPresets();
-      }
-    }, { passive: true });
 
     window.addEventListener('resize', function () {
       sizeCanvas(); syncReserved(); draw();
@@ -2674,7 +2918,9 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       setTimeout(function () { sizeCanvas(); syncReserved(); draw(); }, 220);
     });
 
-    reserved = reservedTarget = sheet.offsetHeight;
+    setSheetHeight(defaultHeight());
+    setState('closed');
+    reserved = reservedTarget = navHeight();
     draw();
     syncReserved();
 

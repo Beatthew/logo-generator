@@ -283,18 +283,17 @@
   }
 
   /* ------------------------------------------------------- bottom sheet */
-  /* A lap magassaga valtozik (nem a transzlacio), igy a tartalom
-     "peek" allapotban is a lathato savban marad. */
+  /* A lap magassaga valtozik (nem a transzlacio). Huzas kozben barhol
+     megallhat: ahol elengedik, ott marad — igy egeszen melyre lecsusztathato,
+     hogy szinte csak a rajz lassodjon. Csak a legalso savban zar be. */
+  var CLOSE_AT = 84;                      // ez alatt bezarul
+
   function initSheet(sheet, opts) {
     var grabber = sheet.querySelector('#grabber');
     var startY = 0, startH = 0, dragging = false, moved = false;
     var lastY = 0, lastT = 0, vel = 0;
 
-    function peekPx() {
-      var s = getComputedStyle(document.documentElement);
-      return parseFloat(s.getPropertyValue('--sheet-peek')) || 196;
-    }
-    function maxH() { return window.innerHeight * 0.76; }
+    function maxH() { return window.innerHeight * 0.78; }
 
     function down(e) {
       dragging = true; moved = false;
@@ -312,10 +311,11 @@
       var now = performance.now();
       if (now - lastT > 8) { vel = (e.clientY - lastY) / (now - lastT); lastY = e.clientY; lastT = now; }
       var h = startH - dy;
-      var lo = peekPx() * 0.72, hi = maxH();
-      if (h < lo) h = lo - Math.pow(lo - h, 0.62);
-      if (h > hi) h = hi + Math.pow(h - hi, 0.62);
+      if (h < 0) h = 0;
+      var hi = maxH();
+      if (h > hi) h = hi + Math.pow(h - hi, 0.6);
       sheet.style.height = h + 'px';
+      opts.onDrag(h);
       e.preventDefault();
     }
     function up() {
@@ -324,11 +324,9 @@
       sheet.classList.remove('dragging');
       var h = sheet.offsetHeight;
       sheet.style.height = '';
-      sheet.classList.remove('dragging');
       if (!moved) { opts.onTapGrabber(); return; }
-      if (vel > 0.75) opts.setState('peek');
-      else if (vel < -0.75) opts.setState('open');
-      else opts.setState(h > (peekPx() + maxH()) / 2 ? 'open' : 'peek');
+      if (h < CLOSE_AT || vel > 1.1) opts.setState('closed');
+      else opts.setHeight(Math.min(h, maxH()));
     }
 
     grabber.addEventListener('pointerdown', down);

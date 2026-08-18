@@ -9,7 +9,7 @@
   --line: rgba(255, 255, 255, .10);
   --accent: #e8e8e6;
   --r: 18px;
-  --sheet-peek: 196px;
+  --nav-h: 60px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --ease: cubic-bezier(.32, .72, 0, 1);
@@ -127,7 +127,7 @@ body[data-ui="light"] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--nav-h) + var(--safe-b));
   z-index: 30;
   background: rgba(17, 17, 18, .92);
   backdrop-filter: blur(24px) saturate(150%);
@@ -141,9 +141,9 @@ body[data-ui="light"] {
   will-change: height;
 }
 
-#sheet[data-state="peek"]   { height: calc(var(--sheet-peek) + var(--safe-b)); }
-#sheet[data-state="open"]    { height: calc(76dvh + var(--safe-b)); }
-#sheet[data-state="editor"]  { height: calc(var(--editor-h, 320px) + var(--safe-b)); }
+#sheet[data-state="closed"]  { height: 0; border-top-color: transparent; }
+#sheet[data-state="open"]    { height: var(--sheet-open, 58dvh); }
+#sheet[data-state="editor"]  { height: var(--editor-h, 320px); }
 #sheet.dragging { transition: none; }
 
 #grabber {
@@ -169,18 +169,96 @@ body[data-ui="light"] {
   padding-bottom: var(--safe-b);
 }
 
-/* ------------------------------------------------------------ browse view */
-#browse { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-
-#chips {
+/* ------------------------------------------------------------- nav bar */
+#navbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  height: calc(var(--nav-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
   display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  padding: 2px 16px 18px;
-  scrollbar-width: none;
+  background: rgba(14, 14, 15, .96);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border-top: 1px solid var(--line);
 }
-#chips::-webkit-scrollbar { display: none; }
+
+.nav-item {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: .02em;
+  text-transform: lowercase;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color .18s;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-item svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .18s var(--ease);
+}
+.nav-item[aria-selected="true"] { color: var(--ink); }
+.nav-item[aria-selected="true"] svg { transform: translateY(-1px) scale(1.06); }
+.nav-item:active svg { transform: scale(.88); }
+
+/* -------------------------------------------------------------- nezetek */
+.view {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 16px 24px;
+}
+.view[hidden] { display: none; }
+
+.view-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 14px;
+}
+.view-head > span {
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 0;
+  text-transform: lowercase;
+}
+.link-btn:active { opacity: .6; }
+
+.empty {
+  color: var(--ink-dim);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+  margin: 26px 10px;
+}
 
 .tile {
   flex: 0 0 auto;
@@ -243,22 +321,6 @@ body[data-ui="light"] {
   border: 1px solid rgba(255, 255, 255, .22);
 }
 
-/* rács a kinyitott lapon */
-#grid {
-  padding: 8px 16px 28px;
-  display: none;
-}
-#sheet[data-state="open"] #grid { display: block; }
-#sheet[data-state="open"] #chips { display: none; }
-
-.section-title {
-  font-size: 11px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
-  margin: 4px 0 12px;
-}
-
 .grid-cats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
@@ -268,19 +330,16 @@ body[data-ui="light"] {
 .grid-cats .tile { width: auto; }
 .grid-cats .tile-box { height: 78px; }
 
-#presets {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  margin-bottom: 22px;
-  scrollbar-width: none;
+#presets, #savedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
 }
-#presets::-webkit-scrollbar { display: none; }
 
 .preset {
-  flex: 0 0 auto;
-  width: 84px;
+  position: relative;
+  width: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel-2);
@@ -293,7 +352,27 @@ body[data-ui="light"] {
   transition: transform .12s, border-color .18s;
 }
 .preset:active { transform: scale(.95); }
-.preset canvas { width: 68px; height: 68px; border-radius: 9px; display: block; margin: 0 auto 6px; }
+.preset canvas { width: 100%; height: auto; aspect-ratio: 1; border-radius: 9px; display: block; margin: 0 auto 6px; }
+
+/* mentett elem torlese */
+.del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.del:active { transform: scale(.88); }
 
 .row-actions { display: flex; gap: 10px; padding-bottom: 10px; }
 .btn {
@@ -554,7 +633,7 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 #toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--sheet-peek) + 26px + var(--safe-b));
+  bottom: calc(var(--nav-h) + var(--safe-b) + 22px);
   transform: translate(-50%, 14px);
   background: rgba(30, 30, 32, .96);
   border: 1px solid var(--line);
@@ -571,6 +650,6 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-@media (min-height: 760px) {
-  :root { --sheet-peek: 210px; }
-}
+/* az editor fejleceben a cim ne fusson ki */
+#editor { padding: 0; }
+#edBody { padding-bottom: 22px; }

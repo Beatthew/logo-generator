@@ -7,10 +7,8 @@
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
   var sheet = document.getElementById('sheet');
-  var chips = document.getElementById('chips');
   var gridCats = document.getElementById('gridCats');
   var presetsBox = document.getElementById('presets');
-  var browse = document.getElementById('browse');
   var editor = document.getElementById('editor');
   var edBody = document.getElementById('edBody');
   var edTitle = document.getElementById('edTitle');
@@ -122,22 +120,84 @@
     })();
   }
 
-  function syncReserved() {
-    var st = sheet.dataset.state;
-    var top = sheet.offsetHeight;
-    setReserved(st === 'open' ? Math.min(top, window.innerHeight * 0.5) : top);
+  function navHeight() {
+    var n = document.getElementById('navbar');
+    return n ? n.offsetHeight : 0;
   }
 
-  /* ------------------------------------------------------------ navigacio */
-  function setState(s) {
-    sheet.dataset.state = s;
-    if (s !== 'editor') {
-      editor.hidden = true;
-      browse.hidden = false;
-      editCat = null;
+  /* A rajz a nav sav es a lap folotti savba kerul kozepre. A lap magassagat
+     korlatozzuk, hogy a forma ne szoruljon ossze teljesen. */
+  function syncReserved() {
+    var h = navHeight() + sheet.offsetHeight;
+    setReserved(Math.min(h, window.innerHeight * 0.62));
+  }
+
+  /* ------------------------------------------------------------ navigacio
+     Harom ful (minták · vezérlők · mentettek), mindegyik sajat nezetet
+     hoz a lapra. A lap barmilyen magassagban megallhat, es egeszen a nav
+     savig lehuzhato, hogy csak a rajz maradjon. */
+  var VIEWS = {
+    presets: document.getElementById('viewPresets'),
+    controls: document.getElementById('viewControls'),
+    saved: document.getElementById('viewSaved'),
+    editor: editor
+  };
+  var navItems = [].slice.call(document.querySelectorAll('.nav-item'));
+  var DEFAULT_H = 0;
+
+  function defaultHeight() {
+    if (!DEFAULT_H) DEFAULT_H = Math.round(window.innerHeight * 0.52);
+    return DEFAULT_H;
+  }
+
+  function showView(name) {
+    for (var k in VIEWS) if (VIEWS.hasOwnProperty(k)) VIEWS[k].hidden = (k !== name);
+    if (name !== 'editor') editCat = null;
+  }
+
+  function markNav(tab) {
+    navItems.forEach(function (b) {
+      var on = tab && b.dataset.tab === tab && sheet.dataset.state !== 'closed';
+      b.setAttribute('aria-selected', String(!!on));
+    });
+  }
+
+  /* s: 'closed' | 'open' | 'editor' */
+  function setState(s, tab) {
+    if (s === 'closed') {
+      sheet.dataset.state = 'closed';
+      markNav(null);
+    } else if (s === 'editor') {
+      sheet.dataset.state = 'editor';
+      showView('editor');
+      markNav('controls');
+    } else {
+      if (tab) {
+        sheet.dataset.tab = tab;
+        showView(tab);
+        if (tab === 'presets') buildPresets();
+        if (tab === 'saved') renderSaved();
+      }
+      setSheetHeight(defaultHeight());
+      sheet.dataset.state = 'open';
+      markNav(sheet.dataset.tab);
     }
     setTimeout(syncReserved, 30);
-    setTimeout(syncReserved, 420);
+    setTimeout(syncReserved, 430);
+  }
+
+  function setSheetHeight(px) {
+    document.documentElement.style.setProperty('--sheet-open', Math.round(px) + 'px');
+  }
+
+  /* a nav savra koppintva: ugyanaz a ful bezar, masik ful valt */
+  function onNav(tab) {
+    var open = sheet.dataset.state !== 'closed';
+    if (open && sheet.dataset.tab === tab && sheet.dataset.state !== 'editor') {
+      setState('closed');
+    } else {
+      setState('open', tab);
+    }
   }
 
   function openEditor(catId) {
@@ -159,8 +219,7 @@
 
     if (cat.id === 'colour') edBody.appendChild(buildPalettes());
 
-    browse.hidden = true;
-    editor.hidden = false;
+    showView('editor');
 
     // A meresek szinkron tortennek: az offsetHeight/scrollHeight olvasasa
     // maga kenyszeriti ki a layoutot, igy a lap egybol a vegleges magassagra
@@ -174,9 +233,7 @@
     var wanted = 26 + head.offsetHeight +
                  Math.min(contentH + 22, window.innerHeight * 0.46);
     document.documentElement.style.setProperty('--editor-h', Math.round(wanted) + 'px');
-    sheet.dataset.state = 'editor';
-    setTimeout(syncReserved, 30);
-    setTimeout(syncReserved, 420);
+    setState('editor');
   }
 
   function closeEditor(revert) {
@@ -195,7 +252,7 @@
     }
     editSnapshot = null;
     refreshAllTiles();
-    setState('peek');
+    setState('open', 'controls');       // vissza a vezerlok listajara
   }
 
   function onParamChange(key, value, live) {
@@ -213,7 +270,6 @@
   }
 
   function refreshAllTiles() {
-    UI.refreshTiles(chips, P);
     UI.refreshTiles(gridCats, P);
   }
 
@@ -268,6 +324,82 @@
         toast(pr.name);
       });
       presetsBox.appendChild(b);
+    });
+  }
+
+  /* ------------------------------------------------------------ mentettek
+     A kedvencek a bongeszoben maradnak (localStorage), fajl nelkul. Csak a
+     parametereket taroljuk — a kepet mindig ujrarajzoljuk beloluk, igy egy
+     bejegyzes par szaz byte. */
+  var SAVED_KEY = 'spiral-logo-builder/saved';
+  var SAVED_MAX = 60;
+
+  function loadSaved() {
+    try {
+      var a = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function storeSaved(list) {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function saveCurrent() {
+    var list = loadSaved();
+    var params = snapshot();
+    var same = JSON.stringify(params);
+    for (var i = 0; i < list.length; i++) {
+      if (JSON.stringify(list[i].p) === same) { toast('ez már mentve van'); return; }
+    }
+    list.unshift({ id: Date.now(), p: params });
+    if (list.length > SAVED_MAX) list.length = SAVED_MAX;
+    storeSaved(list);
+    renderSaved();
+    toast('elmentve · ' + list.length + ' db');
+  }
+
+  function deleteSaved(id) {
+    var list = loadSaved().filter(function (x) { return x.id !== id; });
+    storeSaved(list);
+    renderSaved();
+  }
+
+  var savedBox = document.getElementById('savedList');
+  var savedEmpty = document.getElementById('savedEmpty');
+
+  function renderSaved() {
+    var list = loadSaved();
+    savedBox.innerHTML = '';
+    savedEmpty.hidden = list.length > 0;
+    list.forEach(function (item) {
+      var b = UI.el('button', 'preset');
+      b.type = 'button';
+      var c = document.createElement('canvas');
+      var S = 136;
+      c.width = S; c.height = S;
+      var full = Params.defaults();
+      for (var k in item.p) if (item.p.hasOwnProperty(k)) full[k] = item.p[k];
+      Render.drawCanvas(c.getContext('2d'), Geometry.generate(full).paths, {
+        width: S, height: S, dpr: 1, bg: full.bg, fg: full.fg, fit: 0.92, turn: full.turn
+      });
+      b.appendChild(c);
+      b.appendChild(document.createTextNode(
+        (Params.SHAPE_LABELS[full.shape] || full.shape) + ' · ' + full.strands));
+      b.addEventListener('click', function () {
+        pushUndo();
+        applyAll(full);
+        toast('betöltve');
+      });
+
+      var del = UI.el('button', 'del', '&times;');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'törlés');
+      del.addEventListener('click', function (e) {
+        e.stopPropagation();
+        deleteSaved(item.id);
+      });
+      b.appendChild(del);
+      savedBox.appendChild(b);
     });
   }
 
@@ -572,17 +704,30 @@
     sizeCanvas();
 
     Params.CATEGORIES.forEach(function (c) {
-      chips.appendChild(UI.makeTile(c, P, openEditor));
       gridCats.appendChild(UI.makeTile(c, P, openEditor));
     });
 
     UI.initSheet(sheet, {
       setState: setState,
+      setHeight: function (h) {          // ahol elengedtek, ott marad
+        setSheetHeight(h);
+        sheet.dataset.state = 'open';
+        markNav(sheet.dataset.tab);
+        setTimeout(syncReserved, 20);
+      },
+      onDrag: function (h) {             // huzas kozben a rajz is koveti
+        setReserved(Math.min(navHeight() + h, window.innerHeight * 0.62));
+      },
       onTapGrabber: function () {
-        setState(sheet.dataset.state === 'open' ? 'peek' : 'open');
-        if (sheet.dataset.state === 'open') buildPresets();
+        setState(sheet.dataset.state === 'closed' ? 'open' : 'closed', sheet.dataset.tab);
       }
     });
+
+    navItems.forEach(function (b) {
+      b.addEventListener('click', function () { onNav(b.dataset.tab); });
+    });
+    document.getElementById('btnSaveNow').addEventListener('click', saveCurrent);
+    document.getElementById('btnShuffle2').addEventListener('click', shuffle);
 
     document.getElementById('edCancel').addEventListener('click', function () { closeEditor(true); });
     document.getElementById('edOk').addEventListener('click', function () { closeEditor(false); });
@@ -653,18 +798,8 @@
     // ha tenyleges koppintas volt, nem egy porgetes vegen
     cv.addEventListener('click', function () {
       if (G.moved) return;
-      if (sheet.dataset.state === 'open') setState('peek');
+      if (sheet.dataset.state !== 'closed') setState('closed');
     });
-
-    // felfele swipe barhonnan a lapon
-    var sy = 0;
-    sheet.addEventListener('touchstart', function (e) { sy = e.touches[0].clientY; }, { passive: true });
-    sheet.addEventListener('touchend', function (e) {
-      var dy = sy - e.changedTouches[0].clientY;
-      if (dy > 70 && sheet.dataset.state === 'peek' && !e.target.closest('.carousel,.palettes,#chips')) {
-        setState('open'); buildPresets();
-      }
-    }, { passive: true });
 
     window.addEventListener('resize', function () {
       sizeCanvas(); syncReserved(); draw();
@@ -673,7 +808,9 @@
       setTimeout(function () { sizeCanvas(); syncReserved(); draw(); }, 220);
     });
 
-    reserved = reservedTarget = sheet.offsetHeight;
+    setSheetHeight(defaultHeight());
+    setState('closed');
+    reserved = reservedTarget = navHeight();
     draw();
     syncReserved();
 
