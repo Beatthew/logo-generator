@@ -333,10 +333,23 @@
     // A saveFile-t szinkron hivjuk a kattintasbol, hogy a rendszer
     // mentesi ablaka meg a felhasznaloi gesztus alatt nyiljon meg.
     Exporters.saveFile(source, name, mime).then(function (r) {
+      if (r.how === 'kezi') { offerOpen(r.url, r.name); return; }
       toast(r.how === 'megszakitva' ? SAID.megszakitva : SAID[r.how] + r.name);
     }, function (e) {
       toast('a mentés nem sikerült: ' + (e && e.message ? e.message : e));
     });
+  }
+
+  /* Beagyazott bongeszoben (Messenger, Instagram) sem a megosztas, sem a
+     letoltes nem megy — a fajlt megnyitjuk, onnan a rendszer mar tud menteni. */
+  var openUrl = null;
+  function offerOpen(url, name) {
+    openUrl = url;
+    document.getElementById('openMsg').textContent =
+      'Ez a beépített böngésző (Messenger) nem enged fájlt menteni. ' +
+      'Nyisd meg a(z) ' + name + ' fájlt, és hosszan rányomva mentsd el — ' +
+      'vagy nyisd meg az oldalt Chrome-ban.';
+    document.getElementById('openModal').setAttribute('open', '');
   }
 
   function doExport(kind) {
@@ -589,6 +602,28 @@
     modal.querySelectorAll('[data-close]').forEach(function (n) {
       n.addEventListener('click', closeModal);
     });
+
+    var openM = document.getElementById('openModal');
+    openM.querySelectorAll('[data-close]').forEach(function (n) {
+      n.addEventListener('click', function () { openM.removeAttribute('open'); });
+    });
+    document.getElementById('openFile').addEventListener('click', function () {
+      openM.removeAttribute('open');
+      if (!openUrl) return;
+      // a gomb kattintasa friss gesztus, igy a felugro ablak nem tiltott
+      var w = window.open(openUrl, '_blank');
+      if (!w) location.href = openUrl;      // ha megis blokkolva volt
+    });
+
+    // beagyazott bongeszoben elore szoljunk, ne a mentesnel derüljön ki
+    if (Exporters.inAppBrowser()) {
+      var warn = document.createElement('div');
+      warn.className = 'opt-line';
+      warn.style.cssText = 'display:block;font-size:12px;line-height:1.45;color:var(--ink-dim)';
+      warn.textContent = 'Beépített böngészőben vagy (pl. Messenger) — itt a mentés ' +
+        'korlátozott. A legjobb, ha az oldalt Chrome-ban nyitod meg.';
+      modal.querySelector('.card h2').after(warn);
+    }
     document.getElementById('expSize').addEventListener('click', function (e) {
       var b = e.target.closest('.seg'); if (!b) return;
       exportOpts.size = parseInt(b.dataset.v, 10);

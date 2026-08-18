@@ -210,19 +210,42 @@
     return viaShareOrDownload(source, filename, mime);
   }
 
+  /* Beagyazott (in-app) bongeszo: Messenger, Facebook, Instagram, TikTok...
+     Ezekben a fajlmentes tobbnyire egyik uton sem mukodik — sem a megosztas,
+     sem a <a download> —, ezert kezi kiutat kell felajanlani. */
+  function inAppBrowser() {
+    var ua = navigator.userAgent || '';
+    return /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|MicroMessenger|TikTok|Snapchat|Pinterest|Twitter/i.test(ua);
+  }
+
+  function finish(blob, filename) {
+    if (inAppBrowser()) {
+      // Itt a letoltes szinte biztosan nem indul el; a hivo majd felajanlja
+      // a fajl megnyitasat, onnan a rendszer mar tud menteni.
+      return { how: 'kezi', name: filename, url: URL.createObjectURL(blob) };
+    }
+    download(blob, filename);
+    return { how: 'letoltve', name: filename };
+  }
+
   function viaShareOrDownload(source, filename, mime) {
     return Promise.resolve(source).then(function (blob) {
       if (canShareFile(blob, filename, mime)) {
+        var t0 = Date.now();
         return shareFile(blob, filename, mime).then(
           function () { return { how: 'megosztva', name: filename }; },
           function (e) {
-            if (e && e.name === 'AbortError') return { how: 'megszakitva', name: filename };
-            download(blob, filename);            // pl. lejart felhasznaloi geszus
-            return { how: 'letoltve', name: filename };
+            // Az azonnali AbortError nem felhasznaloi dontes — annyi ido alatt
+            // senki nem zar be egy megosztas-lapot. A beagyazott bongeszok igy
+            // utasitjak el a megosztast, ilyenkor megyunk tovabb.
+            var instant = Date.now() - t0 < 600;
+            if (e && e.name === 'AbortError' && !instant) {
+              return { how: 'megszakitva', name: filename };
+            }
+            return finish(blob, filename);
           });
       }
-      download(blob, filename);
-      return { how: 'letoltve', name: filename };
+      return finish(blob, filename);
     });
   }
 
@@ -234,6 +257,7 @@
     saveFile: saveFile,
     shareFile: shareFile,
     canShareFile: canShareFile,
+    inAppBrowser: inAppBrowser,
     luminance: luminance,
     hexToRgb: hexToRgb
   };

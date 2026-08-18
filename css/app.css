@@ -531,6 +531,13 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 }
 @keyframes rise { from { transform: translateY(100%); } }
 .modal .card h2 { font-size: 15px; font-weight: 500; text-transform: lowercase; margin: 12px 0 16px; text-align: center; }
+.modal .card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+  text-align: center;
+}
 
 .opt-line {
   display: flex;
