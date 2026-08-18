@@ -732,7 +732,11 @@
     document.getElementById('edCancel').addEventListener('click', function () { closeEditor(true); });
     document.getElementById('edOk').addEventListener('click', function () { closeEditor(false); });
     document.getElementById('btnShuffle').addEventListener('click', shuffle);
-    document.getElementById('btnExport').addEventListener('click', openModal);
+    // a fo kepernyon a mentes van kezugyben; az exportalas a vezerlok fulon marad
+    document.getElementById('btnSave').addEventListener('click', function () {
+      saveCurrent();
+      if (sheet.dataset.state !== 'closed' && sheet.dataset.tab === 'saved') renderSaved();
+    });
     document.getElementById('btnExport2').addEventListener('click', openModal);
     document.getElementById('btnReset').addEventListener('click', function () {
       pushUndo(); applyAll(Params.defaults()); toast('alaphelyzet visszaállítva');

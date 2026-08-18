@@ -683,8 +683,8 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
   <button class="icon-btn" id="btnShuffle" title="véletlen minta" aria-label="véletlen minta">
     <svg viewBox="0 0 24 24"><path d="M17 4h4v4"/><path d="M3 20 21 4"/><path d="M17 20h4v-4"/><path d="m3 4 6 6"/><path d="m15 16 6 4"/></svg>
   </button>
-  <button class="icon-btn" id="btnExport" title="exportálás" aria-label="exportálás">
-    <svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+  <button class="icon-btn" id="btnSave" title="mentés a mentettekbe" aria-label="mentés">
+    <svg viewBox="0 0 24 24"><path d="M6 3.8h12a1 1 0 0 1 1 1V21l-7-4-7 4V4.8a1 1 0 0 1 1-1z"/></svg>
   </button>
 </header>
 
@@ -2842,7 +2842,11 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     document.getElementById('edCancel').addEventListener('click', function () { closeEditor(true); });
     document.getElementById('edOk').addEventListener('click', function () { closeEditor(false); });
     document.getElementById('btnShuffle').addEventListener('click', shuffle);
-    document.getElementById('btnExport').addEventListener('click', openModal);
+    // a fo kepernyon a mentes van kezugyben; az exportalas a vezerlok fulon marad
+    document.getElementById('btnSave').addEventListener('click', function () {
+      saveCurrent();
+      if (sheet.dataset.state !== 'closed' && sheet.dataset.tab === 'saved') renderSaved();
+    });
     document.getElementById('btnExport2').addEventListener('click', openModal);
     document.getElementById('btnReset').addEventListener('click', function () {
       pushUndo(); applyAll(Params.defaults()); toast('alaphelyzet visszaállítva');
