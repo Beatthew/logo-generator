@@ -212,7 +212,7 @@
     edBody._ctls = [];
 
     cat.params.forEach(function (key) {
-      var c = UI.buildControl(key, P, onParamChange);
+      var c = UI.buildControl(key, P, onParamChange, ANIM_API);
       edBody.appendChild(c);
       edBody._ctls.push(c);
     });
@@ -238,6 +238,9 @@
 
   function closeEditor(revert) {
     if (editSnapshot) {
+      if (revert && editCat) {
+        editCat.params.forEach(stopAnim);     // a megse az animaciot is leallitja
+      }
       if (revert) {
         for (var k in P) if (P.hasOwnProperty(k)) P[k] = editSnapshot[k];
         cache = null;
@@ -256,6 +259,7 @@
   }
 
   function onParamChange(key, value, live) {
+    if (live) stopAnim(key);            // a kez atveszi az iranyitast
     if (!live && editSnapshot === null) pushUndo();
     P[key] = value;
     cache = null;
@@ -326,6 +330,103 @@
       presetsBox.appendChild(b);
     });
   }
+
+  /* ------------------------------------------------------------- animacio
+     A csuszkara koppintva (nem huzva) a parameter magatol mozogni kezd.
+       - a fokos, teljes kort bejaro csuszkak korbe mennek: 360 utan ujra 0
+       - a tobbi oda-vissza jar a ket vegallas kozott
+     Tobb parameter is futhat egyszerre. */
+  var SWEEP_MS = 7000;      // egy vegallastol a masikig
+  var CIRCLE_MS = 12000;    // egy teljes kor a fokos csuszkaknal
+
+  var anims = {};           // key -> { dir }
+  var animRAF = 0, animLast = 0, animSaved = 0;
+
+  function isCircular(d) {
+    return d.unit === '°' && d.min === 0;
+  }
+
+  function animActive(key) { return !!anims[key]; }
+
+  function toggleAnim(key) {
+    if (anims[key]) {
+      delete anims[key];
+      toast('animáció ki · ' + Params.DEFS[key].label);
+      save();
+    } else {
+      anims[key] = { dir: 1, raw: P[key] };
+      toast('animáció be · ' + Params.DEFS[key].label);
+      startAnim();
+    }
+    syncEditor();
+  }
+
+  function stopAnim(key) {
+    if (anims[key]) { delete anims[key]; syncEditor(); }
+  }
+
+  function hasAnims() {
+    for (var k in anims) if (anims.hasOwnProperty(k)) return true;
+    return false;
+  }
+
+  function startAnim() {
+    if (animRAF) return;
+    animLast = performance.now();
+    animSaved = animLast;
+    animRAF = requestAnimationFrame(animStep);
+  }
+
+  /* Hatterbe kerulve a bongeszo felfuggeszti a kepkockakat; visszateresnel
+     ujrainditjuk, es az orat is nullazzuk, hogy ne ugorjon nagyot. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !hasAnims()) return;
+    animRAF = 0;
+    startAnim();
+  });
+
+  function animStep(now) {
+    animRAF = 0;
+    var dt = Math.min(now - animLast, 64);
+    animLast = now;
+
+    var running = false;
+    for (var key in anims) {
+      if (!anims.hasOwnProperty(key)) continue;
+      running = true;
+      var a = anims[key];
+      var d = Params.DEFS[key];
+      var span = d.max - d.min;
+
+      // A halmozast nyers ertekkel vezetjuk: ha a kepkockankenti novekmeny
+      // kisebb, mint a csuszka fel lepese (pl. a "szálak" lepese 1), akkor a
+      // kerekitett ertekbol indulva minden kepkockan visszakerekedne
+      // ugyanoda, es a csuszka allna.
+      if (a.raw === undefined) a.raw = P[key];
+
+      if (isCircular(d)) {
+        a.raw += span * dt / CIRCLE_MS;
+        while (a.raw > d.max) a.raw -= span;          // 360 utan ujra 0
+      } else {
+        a.raw += a.dir * span * dt / SWEEP_MS;
+        if (a.raw >= d.max) { a.raw = d.max; a.dir = -1; }
+        else if (a.raw <= d.min) { a.raw = d.min; a.dir = 1; }
+      }
+      P[key] = Math.round(a.raw / d.step) * d.step;
+    }
+
+    if (!running) { saveSoon(); return; }
+
+    cache = null;
+    draw();
+    if (sheet.dataset.state === 'editor') syncEditor();
+    // A saveSoon-t nem hivhatjuk kepkockankent: az idozitot minden frame
+    // ujrainditana, es a mentes soha nem sulne el. Ritkan, sajat orarol.
+    if (now - animSaved > 2500) { animSaved = now; save(); }
+    animRAF = requestAnimationFrame(animStep);
+  }
+
+  var ANIM_API = { toggle: toggleAnim, active: animActive };
 
   /* ------------------------------------------------------------ mentettek
      A kedvencek a bongeszoben maradnak (localStorage), fajl nelkul. Csak a

@@ -96,6 +96,30 @@ egy `cm` mátrixszal kapja meg.
 
 ---
 
+## Animáció
+
+Bármelyik csúszkára **koppintva** (nem húzva) a paraméter magától mozogni
+kezd, és a forma folyamatosan alakul. Újabb koppintás megállítja; a csúszka
+megfogása szintén, mert olyankor a kéz veszi át az irányítást. A vezérlő
+fejlécében egy kis gomb is kapcsolja, hogy a lehetőség látható legyen.
+
+| paraméter fajta | mozgás |
+|---|---|
+| fokos, teljes kört bejáró (`állás`, `elforgatás`, `fázis`) | körbe: 360° után újra 0-tól |
+| minden más | oda-vissza a két végállás között, ~7 mp egy irányba |
+
+Több paraméter futhat egyszerre, és akkor is megy tovább, ha a lapot
+lecsukod — így a puszta rajz animálódik.
+
+Két csapda, amibe menet közben belefutottunk, és a kód most kezeli: az
+értéket **nyersen** halmozzuk, mert ha a képkockánkénti növekmény kisebb a
+csúszka fél lépésénél (a `szálak` lépése 1), a kerekítés minden képkockán
+visszavinné ugyanoda, és a csúszka állna. A háttérbe került lap felfüggesztett
+képkockái pedig beragaszthatnák az animációt, ezért visszatéréskor
+újraindítjuk.
+
+---
+
 ## Mentés
 
 Az export három szinten próbálkozik, mindig a legjobb elérhetővel:

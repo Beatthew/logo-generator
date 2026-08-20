@@ -32,9 +32,9 @@
 
   /* ------------------------------------------------------------- kontroll */
   /* onChange(key, value, live) — live=true a huzas kozben */
-  function buildControl(key, P, onChange) {
+  function buildControl(key, P, onChange, anim) {
     var d = D[key];
-    if (d.type === 'range')  return rangeCtl(key, d, P, onChange);
+    if (d.type === 'range')  return rangeCtl(key, d, P, onChange, anim);
     if (d.type === 'option') return optionCtl(key, d, P, onChange);
     if (d.type === 'shape')  return shapeCtl(key, d, P, onChange);
     if (d.type === 'color')  return colorCtl(key, d, P, onChange);
@@ -42,28 +42,75 @@
     return el('div');
   }
 
-  function rangeCtl(key, d, P, onChange) {
+  var TAP_MOVE = 8;        // ennyi pixelen belul meg koppintas, nem huzas
+  var TAP_MS = 350;
+
+  function rangeCtl(key, d, P, onChange, anim) {
     var wrap = el('div', 'ctl');
     var head = el('div', 'ctl-head');
     var name = el('span', 'ctl-name', d.label);
+    var right = el('span', 'ctl-right');
     var val = el('span', 'ctl-value', fmt(key, P[key]));
-    head.appendChild(name); head.appendChild(val);
+
+    // Az animacio kapcsoloja: a csuszkara koppintva is mukodik, de itt
+    // lathato is, hogy egyaltalan letezik.
+    var animBtn = el('button', 'anim-btn',
+      '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>');
+    animBtn.type = 'button';
+    animBtn.title = 'automatikus mozgatás';
+    animBtn.setAttribute('aria-label', 'automatikus mozgatás');
+
+    right.appendChild(val);
+    if (anim) right.appendChild(animBtn);
+    head.appendChild(name); head.appendChild(right);
     wrap.appendChild(head);
 
     var inp = document.createElement('input');
     inp.type = 'range';
     inp.min = d.min; inp.max = d.max; inp.step = d.step;
     inp.value = P[key];
+
     inp.addEventListener('input', function () {
       var v = parseFloat(inp.value);
       val.textContent = fmt(key, v);
       onChange(key, v, true);
     });
     inp.addEventListener('change', function () { onChange(key, parseFloat(inp.value), false); });
-    wrap.appendChild(inp);
 
+    if (anim) {
+      // A range input mar a lenyomasra a koppintas helyere ugrik, ezert az
+      // erteket megjegyezzuk, es ha kiderul, hogy koppintas volt (nem huzas),
+      // visszaallitjuk — a koppintas igy csak az animaciot kapcsolja.
+      var tap = null;
+      inp.addEventListener('pointerdown', function (e) {
+        tap = { x: e.clientX, y: e.clientY, t: performance.now(), v: inp.value };
+      });
+      inp.addEventListener('pointerup', function (e) {
+        if (!tap) return;
+        var moved = Math.abs(e.clientX - tap.x) > TAP_MOVE ||
+                    Math.abs(e.clientY - tap.y) > TAP_MOVE;
+        var quick = performance.now() - tap.t < TAP_MS;
+        if (!moved && quick) {
+          inp.value = tap.v;
+          val.textContent = fmt(key, parseFloat(tap.v));
+          onChange(key, parseFloat(tap.v), false);
+          anim.toggle(key);
+        }
+        tap = null;
+      });
+      inp.addEventListener('pointercancel', function () { tap = null; });
+      animBtn.addEventListener('click', function () { anim.toggle(key); });
+    }
+
+    wrap.appendChild(inp);
     if (d.hint) wrap.appendChild(el('div', 'ctl-hint', d.hint));
-    wrap._sync = function (p) { inp.value = p[key]; val.textContent = fmt(key, p[key]); };
+
+    wrap._sync = function (p) {
+      inp.value = p[key];
+      val.textContent = fmt(key, p[key]);
+      if (anim) wrap.classList.toggle('anim', anim.active(key));
+    };
+    if (anim) wrap.classList.toggle('anim', anim.active(key));
     return wrap;
   }
 
