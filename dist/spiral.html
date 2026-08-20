@@ -20,6 +20,7 @@
   --panel-3: #262629;
   --line: rgba(255, 255, 255, .10);
   --accent: #e8e8e6;
+  --anim: #ffd54a;          /* futo animacio jelzese */
   --r: 18px;
   --nav-h: 60px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -309,6 +310,15 @@ body[data-ui="light"] {
 }
 .tile:active .tile-box { transform: scale(.955); }
 
+/* fut-e animacio a kategoria valamelyik parameteren */
+.tile.anim .tile-box {
+  border-color: var(--anim);
+  box-shadow: inset 0 0 0 1px var(--anim);
+}
+.tile.anim .tile-label,
+.tile.anim .tile-val,
+.tile.anim .tile-sub { color: var(--anim); }
+
 .tile-val {
   font-size: 21px;
   font-weight: 500;
@@ -454,40 +464,39 @@ body[data-ui="light"] {
 }
 .ctl-name { font-size: 13px; color: var(--ink-dim); text-transform: lowercase; }
 .ctl-value { font-size: 15px; font-variant-numeric: tabular-nums; }
-.ctl-right { display: inline-flex; align-items: center; gap: 8px; }
 
-/* automatikus mozgatas: kapcsolo + allapotjelzes */
+/* a csuszka es a lejatszas gomb egy sorban */
+.ctl-row { display: flex; align-items: center; gap: 10px; }
+.ctl-row input[type="range"] { flex: 1; min-width: 0; }
+
 .anim-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel-3);
   color: var(--ink-dim);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background .18s, color .18s, transform .12s;
+  transition: background .18s, color .18s, transform .12s, border-color .18s;
 }
-.anim-btn svg {
-  width: 15px; height: 15px;
-  fill: none; stroke: currentColor; stroke-width: 2;
-  stroke-linecap: round; stroke-linejoin: round;
+.anim-btn svg { width: 13px; height: 13px; fill: currentColor; stroke: none; display: block; }
+.anim-btn:active { transform: scale(.86); }
+
+/* futo animacio — sarga vegig */
+.ctl.anim .anim-btn {
+  background: var(--anim);
+  color: #1c1600;
+  border-color: transparent;
+  box-shadow: 0 0 0 4px rgba(255, 213, 74, .16);
 }
-.anim-btn:active { transform: scale(.88); }
-
-.ctl.anim .anim-btn { background: var(--accent); color: #111; }
-.ctl.anim .anim-btn svg { animation: spin-slow 2.6s linear infinite; }
-.ctl.anim .ctl-value { color: var(--accent); }
-.ctl.anim input[type="range"]::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(232, 232, 230, .18); }
-.ctl.anim input[type="range"]::-moz-range-thumb { box-shadow: 0 0 0 4px rgba(232, 232, 230, .18); }
-
-@keyframes spin-slow { to { transform: rotate(360deg); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .ctl.anim .anim-btn svg { animation: none; }
-}
+.ctl.anim .ctl-value { color: var(--anim); }
+.ctl.anim .ctl-name { color: var(--anim); }
+.ctl.anim input[type="range"]::-webkit-slider-thumb { background: var(--anim); }
+.ctl.anim input[type="range"]::-moz-range-thumb { background: var(--anim); }
 .ctl-hint { font-size: 11.5px; color: var(--ink-dim); margin-top: 9px; line-height: 1.4; }
 
 input[type="range"] {
@@ -1841,21 +1850,19 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     var wrap = el('div', 'ctl');
     var head = el('div', 'ctl-head');
     var name = el('span', 'ctl-name', d.label);
-    var right = el('span', 'ctl-right');
     var val = el('span', 'ctl-value', fmt(key, P[key]));
+    head.appendChild(name);
+    head.appendChild(val);
+    wrap.appendChild(head);
 
-    // Az animacio kapcsoloja: a csuszkara koppintva is mukodik, de itt
-    // lathato is, hogy egyaltalan letezik.
-    var animBtn = el('button', 'anim-btn',
-      '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>');
+    // Az animacio kapcsoloja a csuszka mellett ul, hogy egyertelmu legyen,
+    // melyik parametert inditja el.
+    var ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></svg>';
+    var ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z"/></svg>';
+    var animBtn = el('button', 'anim-btn', ICON_PLAY);
     animBtn.type = 'button';
     animBtn.title = 'automatikus mozgatás';
     animBtn.setAttribute('aria-label', 'automatikus mozgatás');
-
-    right.appendChild(val);
-    if (anim) right.appendChild(animBtn);
-    head.appendChild(name); head.appendChild(right);
-    wrap.appendChild(head);
 
     var inp = document.createElement('input');
     inp.type = 'range';
@@ -1894,15 +1901,26 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       animBtn.addEventListener('click', function () { anim.toggle(key); });
     }
 
-    wrap.appendChild(inp);
+    // a csuszka es a kapcsolo egy sorban
+    var row = el('div', 'ctl-row');
+    row.appendChild(inp);
+    if (anim) row.appendChild(animBtn);
+    wrap.appendChild(row);
     if (d.hint) wrap.appendChild(el('div', 'ctl-hint', d.hint));
+
+    function markAnim() {
+      var on = anim.active(key);
+      wrap.classList.toggle('anim', on);
+      animBtn.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+      animBtn.title = on ? 'mozgatás leállítása' : 'automatikus mozgatás';
+    }
 
     wrap._sync = function (p) {
       inp.value = p[key];
       val.textContent = fmt(key, p[key]);
-      if (anim) wrap.classList.toggle('anim', anim.active(key));
+      if (anim) markAnim();
     };
-    if (anim) wrap.classList.toggle('anim', anim.active(key));
+    if (anim) markAnim();
     return wrap;
   }
 
@@ -2114,10 +2132,13 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     return b;
   }
 
-  function refreshTiles(root, P) {
+  /* isAnim(catId) -> fut-e animacio abban a kategoriaban */
+  function refreshTiles(root, P, isAnim) {
     var nodes = root.querySelectorAll('.tile');
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].querySelector('.tile-box').innerHTML = tileInner(nodes[i].dataset.cat, P);
+      var cat = nodes[i].dataset.cat;
+      nodes[i].querySelector('.tile-box').innerHTML = tileInner(cat, P);
+      if (isAnim) nodes[i].classList.toggle('anim', !!isAnim(cat));
     }
   }
 
@@ -2461,8 +2482,19 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
     edBody._ctls.forEach(function (c) { if (c._sync) c._sync(P); });
   }
 
+  /* Fut-e animacio az adott kategoria valamelyik parameteren? */
+  function catHasAnim(catId) {
+    var cat = null;
+    Params.CATEGORIES.forEach(function (c) { if (c.id === catId) cat = c; });
+    if (!cat) return false;
+    for (var i = 0; i < cat.params.length; i++) {
+      if (anims[cat.params[i]]) return true;
+    }
+    return false;
+  }
+
   function refreshAllTiles() {
-    UI.refreshTiles(gridCats, P);
+    UI.refreshTiles(gridCats, P, catHasAnim);
   }
 
   /* -------------------------------------------------------------- palettak */
@@ -2547,10 +2579,11 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       startAnim();
     }
     syncEditor();
+    refreshAllTiles();
   }
 
   function stopAnim(key) {
-    if (anims[key]) { delete anims[key]; syncEditor(); }
+    if (anims[key]) { delete anims[key]; syncEditor(); refreshAllTiles(); }
   }
 
   function hasAnims() {
@@ -3111,7 +3144,9 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
       window.__dev = { P: P, G: G, draw: draw, snapshot: snapshot };
     }
 
-    // (single-file build: nincs service worker)
+    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
   }
 
   if (document.readyState === 'loading') {

@@ -49,21 +49,19 @@
     var wrap = el('div', 'ctl');
     var head = el('div', 'ctl-head');
     var name = el('span', 'ctl-name', d.label);
-    var right = el('span', 'ctl-right');
     var val = el('span', 'ctl-value', fmt(key, P[key]));
+    head.appendChild(name);
+    head.appendChild(val);
+    wrap.appendChild(head);
 
-    // Az animacio kapcsoloja: a csuszkara koppintva is mukodik, de itt
-    // lathato is, hogy egyaltalan letezik.
-    var animBtn = el('button', 'anim-btn',
-      '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>');
+    // Az animacio kapcsoloja a csuszka mellett ul, hogy egyertelmu legyen,
+    // melyik parametert inditja el.
+    var ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></svg>';
+    var ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z"/></svg>';
+    var animBtn = el('button', 'anim-btn', ICON_PLAY);
     animBtn.type = 'button';
     animBtn.title = 'automatikus mozgatás';
     animBtn.setAttribute('aria-label', 'automatikus mozgatás');
-
-    right.appendChild(val);
-    if (anim) right.appendChild(animBtn);
-    head.appendChild(name); head.appendChild(right);
-    wrap.appendChild(head);
 
     var inp = document.createElement('input');
     inp.type = 'range';
@@ -102,15 +100,26 @@
       animBtn.addEventListener('click', function () { anim.toggle(key); });
     }
 
-    wrap.appendChild(inp);
+    // a csuszka es a kapcsolo egy sorban
+    var row = el('div', 'ctl-row');
+    row.appendChild(inp);
+    if (anim) row.appendChild(animBtn);
+    wrap.appendChild(row);
     if (d.hint) wrap.appendChild(el('div', 'ctl-hint', d.hint));
+
+    function markAnim() {
+      var on = anim.active(key);
+      wrap.classList.toggle('anim', on);
+      animBtn.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+      animBtn.title = on ? 'mozgatás leállítása' : 'automatikus mozgatás';
+    }
 
     wrap._sync = function (p) {
       inp.value = p[key];
       val.textContent = fmt(key, p[key]);
-      if (anim) wrap.classList.toggle('anim', anim.active(key));
+      if (anim) markAnim();
     };
-    if (anim) wrap.classList.toggle('anim', anim.active(key));
+    if (anim) markAnim();
     return wrap;
   }
 
@@ -322,10 +331,13 @@
     return b;
   }
 
-  function refreshTiles(root, P) {
+  /* isAnim(catId) -> fut-e animacio abban a kategoriaban */
+  function refreshTiles(root, P, isAnim) {
     var nodes = root.querySelectorAll('.tile');
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].querySelector('.tile-box').innerHTML = tileInner(nodes[i].dataset.cat, P);
+      var cat = nodes[i].dataset.cat;
+      nodes[i].querySelector('.tile-box').innerHTML = tileInner(cat, P);
+      if (isAnim) nodes[i].classList.toggle('anim', !!isAnim(cat));
     }
   }
 

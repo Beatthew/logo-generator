@@ -8,6 +8,7 @@
   --panel-3: #262629;
   --line: rgba(255, 255, 255, .10);
   --accent: #e8e8e6;
+  --anim: #ffd54a;          /* futo animacio jelzese */
   --r: 18px;
   --nav-h: 60px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -297,6 +298,15 @@ body[data-ui="light"] {
 }
 .tile:active .tile-box { transform: scale(.955); }
 
+/* fut-e animacio a kategoria valamelyik parameteren */
+.tile.anim .tile-box {
+  border-color: var(--anim);
+  box-shadow: inset 0 0 0 1px var(--anim);
+}
+.tile.anim .tile-label,
+.tile.anim .tile-val,
+.tile.anim .tile-sub { color: var(--anim); }
+
 .tile-val {
   font-size: 21px;
   font-weight: 500;
@@ -442,40 +452,39 @@ body[data-ui="light"] {
 }
 .ctl-name { font-size: 13px; color: var(--ink-dim); text-transform: lowercase; }
 .ctl-value { font-size: 15px; font-variant-numeric: tabular-nums; }
-.ctl-right { display: inline-flex; align-items: center; gap: 8px; }
 
-/* automatikus mozgatas: kapcsolo + allapotjelzes */
+/* a csuszka es a lejatszas gomb egy sorban */
+.ctl-row { display: flex; align-items: center; gap: 10px; }
+.ctl-row input[type="range"] { flex: 1; min-width: 0; }
+
 .anim-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel-3);
   color: var(--ink-dim);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background .18s, color .18s, transform .12s;
+  transition: background .18s, color .18s, transform .12s, border-color .18s;
 }
-.anim-btn svg {
-  width: 15px; height: 15px;
-  fill: none; stroke: currentColor; stroke-width: 2;
-  stroke-linecap: round; stroke-linejoin: round;
+.anim-btn svg { width: 13px; height: 13px; fill: currentColor; stroke: none; display: block; }
+.anim-btn:active { transform: scale(.86); }
+
+/* futo animacio — sarga vegig */
+.ctl.anim .anim-btn {
+  background: var(--anim);
+  color: #1c1600;
+  border-color: transparent;
+  box-shadow: 0 0 0 4px rgba(255, 213, 74, .16);
 }
-.anim-btn:active { transform: scale(.88); }
-
-.ctl.anim .anim-btn { background: var(--accent); color: #111; }
-.ctl.anim .anim-btn svg { animation: spin-slow 2.6s linear infinite; }
-.ctl.anim .ctl-value { color: var(--accent); }
-.ctl.anim input[type="range"]::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(232, 232, 230, .18); }
-.ctl.anim input[type="range"]::-moz-range-thumb { box-shadow: 0 0 0 4px rgba(232, 232, 230, .18); }
-
-@keyframes spin-slow { to { transform: rotate(360deg); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .ctl.anim .anim-btn svg { animation: none; }
-}
+.ctl.anim .ctl-value { color: var(--anim); }
+.ctl.anim .ctl-name { color: var(--anim); }
+.ctl.anim input[type="range"]::-webkit-slider-thumb { background: var(--anim); }
+.ctl.anim input[type="range"]::-moz-range-thumb { background: var(--anim); }
 .ctl-hint { font-size: 11.5px; color: var(--ink-dim); margin-top: 9px; line-height: 1.4; }
 
 input[type="range"] {

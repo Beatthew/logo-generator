@@ -273,8 +273,19 @@
     edBody._ctls.forEach(function (c) { if (c._sync) c._sync(P); });
   }
 
+  /* Fut-e animacio az adott kategoria valamelyik parameteren? */
+  function catHasAnim(catId) {
+    var cat = null;
+    Params.CATEGORIES.forEach(function (c) { if (c.id === catId) cat = c; });
+    if (!cat) return false;
+    for (var i = 0; i < cat.params.length; i++) {
+      if (anims[cat.params[i]]) return true;
+    }
+    return false;
+  }
+
   function refreshAllTiles() {
-    UI.refreshTiles(gridCats, P);
+    UI.refreshTiles(gridCats, P, catHasAnim);
   }
 
   /* -------------------------------------------------------------- palettak */
@@ -359,10 +370,11 @@
       startAnim();
     }
     syncEditor();
+    refreshAllTiles();
   }
 
   function stopAnim(key) {
-    if (anims[key]) { delete anims[key]; syncEditor(); }
+    if (anims[key]) { delete anims[key]; syncEditor(); refreshAllTiles(); }
   }
 
   function hasAnims() {
